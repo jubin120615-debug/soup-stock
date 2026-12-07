@@ -375,7 +375,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY = 'soup-stock-pwa-v1';
-const APP_VER = 'v4';
+const APP_VER = 'v5';
 let S = JSON.parse($('#data').textContent);
 try { const L = JSON.parse(localStorage.getItem(KEY) || 'null'); if (L && Array.isArray(L.items)) S = L; } catch (e) {}
 let editId = null, art = null, timer = null, pending = null, pendingHead = null, filter = 'all', limit = 60;
@@ -723,8 +723,8 @@ function askImport(msg) {
   if (menu.open) menu.close();
   $('#imp').showModal();
 }
-$('#file').addEventListener('change', async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+$('#file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); });
+async function importFile(f) {
   try {
     await needX();
     const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
@@ -756,7 +756,7 @@ $('#file').addEventListener('change', async e => {
     pending = items; pendingHead = null;
     askImport(`${fmt(items.length)}개 행을 읽었어요. 지금 목록과 같은 품목 ${fmt(match)}개, 새 품목 ${fmt(items.length - match)}개입니다.` + (m.stock == null ? ' 수량 열이 없어 전체재고는 0으로 들어갑니다.' : ''));
   } catch (x) { toast('파일을 읽지 못했어요'); }
-});
+}
 $('#impCancel').addEventListener('click', () => { pending = null; $('#imp').close(); });
 $('#impReplace').addEventListener('click', () => {
   S.items = pending.map(i => ({ ...i, cnt: i.cnt || 0 })); S.sample = false; S.head = pendingHead; $('#imp').close();
@@ -1052,7 +1052,18 @@ $('#appVer').textContent = `앱 버전 ${APP_VER}`;
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 
 render(); wipeMsg(); bkInfo(); $('#sync').textContent = '저장됨'; $('#sync').className = 'pill ok';
-setTimeout(askBackup, 600);
+/* 카톡 등에서 '공유'로 받은 엑셀 바로 불러오기 */
+async function takeShared() {
+  if (!/[?&]share=1/.test(location.search)) return false;
+  try { history.replaceState(null, '', './'); } catch (e) {}
+  try {
+    const c = await caches.open('soup-share'), r = await c.match('./shared-file'); if (!r) { toast('공유받은 파일을 찾지 못했어요'); return true; }
+    const name = decodeURIComponent(r.headers.get('X-Name') || 'shared.xlsx'), blob = await r.blob(); await c.delete('./shared-file');
+    toast(`${name} 파일을 받았어요`); await importFile(new File([blob], name, { type: blob.type }));
+  } catch (e) { toast('공유받은 파일을 읽지 못했어요'); }
+  return true;
+}
+takeShared().then(shared => { if (!shared) setTimeout(askBackup, 600); });
 
 }
 </script>
