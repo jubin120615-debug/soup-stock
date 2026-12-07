@@ -165,10 +165,10 @@ header.cap{margin:12px 0 0;padding:6px 6px 6px 8px;background:var(--card);border
   <header class="cap"><div class="capl"><span class="capi">S</span><span class="capn">SOUP 속초점</span></div><span id="sync" class="pill">저장됨</span></header>
   <div class="mode" id="mode" role="tablist" aria-label="작업 모드"><button type="button" data-m="count" class="on">실사</button><button type="button" data-m="sale">판매</button></div>
   <div class="stage">
-    <button type="button" class="btn shot" id="shotBtn"><i class="ph-bold ph-barcode" id="shotIco"></i><span id="shotTxt">바코드 스캔</span></button>
+    <label class="btn shot" id="shotBtn"><i class="ph-bold ph-camera" id="shotIco"></i><span id="shotTxt">바코드 촬영</span><input type="file" id="cam" accept="image/*" capture="environment" hidden></label>
     <div class="nodata" id="noData" hidden>데이터 탭에서 전산 엑셀을 먼저 불러오세요</div>
     <div class="last" id="last" hidden></div>
-    <div class="alt"><label class="kb"><i class="ph ph-camera"></i>사진 찍기<input type="file" id="cam" accept="image/*" capture="environment" hidden></label><button class="kb" id="kbBtn" type="button"><i class="ph ph-keyboard"></i>번호로 입력</button></div>
+    <div class="alt"><button class="kb" id="kbBtn" type="button"><i class="ph ph-keyboard"></i>번호로 입력</button></div>
     <form class="manual" id="mForm"><input id="mCode" inputmode="numeric" placeholder="바코드 번호 또는 스캐너" autocomplete="off" aria-label="바코드 번호"><button class="btn" style="height:52px">확인</button></form>
   </div>
   <div style="padding-bottom:8px"><div class="mini"><span>스캔 <b id="mCnt">0</b> / <span id="mStock">0</span><small id="negNote" class="neg"></small></span><span id="mPct"></span></div><div class="prog"><i id="mBar"></i></div></div>
@@ -375,7 +375,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY = 'soup-stock-pwa-v1';
-const APP_VER = 'v3';
+const APP_VER = 'v4';
 let S = JSON.parse($('#data').textContent);
 try { const L = JSON.parse(localStorage.getItem(KEY) || 'null'); if (L && Array.isArray(L.items)) S = L; } catch (e) {}
 let editId = null, art = null, timer = null, pending = null, pendingHead = null, filter = 'all', limit = 60;
@@ -481,7 +481,7 @@ function guess(c) {
 /* 확인 카드: 찍은 뒤 바로 입력하지 않고 한 번 확인 */
 const cf = $('#cf'), cq = []; let C = null, mode = 'count';
 function setMode(m) { mode = m; document.body.classList.toggle('sale', m === 'sale'); document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
-  $('#shotTxt').textContent = m === 'sale' ? '판매 바코드 스캔' : '바코드 스캔'; $('#shotIco').className = m === 'sale' ? 'ph-bold ph-receipt' : 'ph-bold ph-barcode'; }
+  $('#shotTxt').textContent = m === 'sale' ? '판매 바코드 촬영' : '바코드 촬영'; $('#shotIco').className = m === 'sale' ? 'ph-bold ph-receipt' : 'ph-bold ph-camera'; }
 $('#mode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
 function resolve(raw) {
   const c = norm(raw); if (!c) return null;
@@ -573,18 +573,32 @@ cf.addEventListener('close', () => { if (C && C.thumb) try { URL.revokeObjectURL
 const needZ = async () => { if (!window.ZXing) await loadScript('./vendor/zxing.min.js'); };
 const loadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
 async function decode(file) {
-  const bmp = await createImageBitmap(file);
+  const bmp = await createImageBitmap(file), found = [];
+  const add = t => { if (t && !found.includes(t)) found.push(t); };
   if ('BarcodeDetector' in window) {
-    try { const r = await new BarcodeDetector().detect(bmp); if (r.length) return r.map(x => x.rawValue); } catch (e) {}
+    try { const r = await new BarcodeDetector().detect(bmp); r.forEach(x => add(x.rawValue)); } catch (e) {}
+    if (found.some(isKnown)) return found;
   }
   await needZ();
-  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-  const cv = document.createElement('canvas'); cv.width = bmp.width * scale; cv.height = bmp.height * scale;
-  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
   const hints = new Map(); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
-  const reader = new ZXing.BrowserMultiFormatReader(hints);
-  const img = new Image(); img.src = cv.toDataURL('image/jpeg', .92); await img.decode();
-  try { return [(await reader.decodeFromImageElement(img)).getText()]; } catch (e) { return []; }
+  const rd = new ZXing.MultiFormatReader(); rd.setHints(hints);
+  const W = bmp.width, H = bmp.height, base = Math.min(1, 2000 / Math.max(W, H));
+  const tryArea = (sx, sy, sw, sh, sc) => {
+    const c = document.createElement('canvas'); c.width = Math.round(sw * sc); c.height = Math.round(sh * sc);
+    c.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    try { add(rd.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText()); } catch (e) {}
+  };
+  tryArea(0, 0, W, H, base);
+  if (found.some(isKnown)) return found;
+  /* 바코드가 여러 개면 위·아래·가운데를 나눠서 다시 읽기 */
+  const parts = H >= W ? [[0, 0, W, H / 2], [0, H / 2, W, H / 2], [0, H / 4, W, H / 2], [0, 0, W, H / 3], [0, H / 3, W, H / 3], [0, 2 * H / 3, W, H / 3]]
+                       : [[0, 0, W / 2, H], [W / 2, 0, W / 2, H], [W / 4, 0, W / 2, H], [0, 0, W, H / 2], [0, H / 2, W, H / 2]];
+  for (const [x, y, w, h] of parts) { tryArea(x, y, w, h, Math.min(1.5, 2000 / Math.max(w, h))); if (found.some(isKnown)) break; }
+  /* 바코드가 작게 찍혔으면 가운데를 크게 키워서 한 번 더 */
+  if (!found.some(isKnown)) for (const [fx, fy, fw, fh] of [[0.2, 0.25, 0.6, 0.5], [0.25, 0.35, 0.5, 0.3], [0.1, 0.1, 0.8, 0.8]]) {
+    const w = W * fw, h = H * fh; tryArea(W * fx, H * fy, w, h, Math.min(3, 2400 / Math.max(w, h))); if (found.some(isKnown)) break;
+  }
+  return found;
 }
 $('#cam').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -593,8 +607,9 @@ $('#cam').addEventListener('change', async e => {
     const codes = await decode(f);
     if (!codes.length) return showLast(null, '바코드를 못 읽었어요. 가까이서 밝게 다시 찍어 주세요');
     $('#last').hidden = true;
-    codes.forEach((c, n) => queueCode(c, URL.createObjectURL(f)));
-    if (codes.length > 1) toast(`바코드 ${codes.length}개를 읽었어요. 하나씩 확인해 주세요`);
+    const known = codes.filter(isKnown), use = known.length ? known : codes.slice(0, 1);
+    use.forEach(c => queueCode(c, URL.createObjectURL(f)));
+    if (use.length > 1) toast(`바코드 ${use.length}개를 읽었어요. 하나씩 확인해 주세요`);
   } catch (x) { showLast(null, '사진을 읽을 수 없어요. 키보드 버튼으로 번호를 입력해 주세요'); }
 });
 $('#kbBtn').addEventListener('click', () => { $('#mForm').classList.toggle('on'); if ($('#mForm').classList.contains('on')) $('#mCode').focus(); });
@@ -979,7 +994,6 @@ function onLive(code) {
 }
 function resumeLive() { if (live.open && !cq.length && !cf.open && !dlg.open) setTimeout(() => { livePaused = false; lastAt = Date.now(); }, 500); }
 function closeLive() { clearTimeout(liveT); camTrack = null; vid.style.transform = ''; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; vid.srcObject = null; if (live.open) live.close(); }
-$('#shotBtn').addEventListener('click', openLive);
 $('#liveClose').addEventListener('click', closeLive);
 live.addEventListener('cancel', e => { e.preventDefault(); closeLive(); });
 cf.addEventListener('close', resumeLive);
