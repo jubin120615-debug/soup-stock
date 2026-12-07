@@ -394,7 +394,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY = 'soup-stock-pwa-v1';
-const APP_VER = 'v6';
+const APP_VER = 'v7';
 let S = JSON.parse($('#data').textContent);
 try { const L = JSON.parse(localStorage.getItem(KEY) || 'null'); if (L && Array.isArray(L.items)) S = L; } catch (e) {}
 let editId = null, art = null, timer = null, pending = null, pendingHead = null, filter = 'all', limit = 60;
@@ -483,19 +483,26 @@ function showLast(i, msg, kind) {
     <div class="n">${esc(i.cnt)}<small>${esc(stTxt(i))}</small></div>`;
 }
 function guess(c) {
-  let cand = S.items.filter(i => i.code && c.startsWith(norm(i.code)));
-  if (!cand.length) return { pre: {} };
-  const L = Math.max(...cand.map(i => norm(i.code).length)); cand = cand.filter(i => norm(i.code).length === L);
-  const rest = c.slice(L), code = cand[0].code;
-  const byColor = cand.filter(i => i.color && rest.startsWith(norm(i.color)));
-  if (!byColor.length) return { pre: { code } };
-  const r2 = rest.slice(norm(byColor[0].color).length), color = byColor[0].color;
-  const labs = i => (i.lab || [i.size]).map(norm).filter(Boolean);
-  let hit = byColor.filter(i => labs(i).includes(r2) || labs(i).some(l => r2.replace(/^0+/, '') === l));
-  if (!hit.length) hit = byColor.filter(i => labs(i).some(l => r2.includes(l)));
-  if (hit.length === 1) return { hit: hit[0] };
-  if (byColor.length === 1 && !r2) return { hit: byColor[0] };
-  return { many: code + ' ' + color, pre: { code, color } };
+  const all = S.items.filter(i => i.code && c.startsWith(norm(i.code)));
+  if (!all.length) return { pre: {} };
+  /* 품번이 다른 품번의 앞부분과 같을 수 있어서(SB9LK33 / SB9LK332) 긴 품번부터 차례로 맞춰 봐요 */
+  const lens = [...new Set(all.map(i => norm(i.code).length))].sort((a, b) => b - a);
+  let first = null;
+  for (const L of lens) {
+    const cand = all.filter(i => norm(i.code).length === L), rest = c.slice(L), code = cand[0].code;
+    const byColor = cand.filter(i => i.color && rest.startsWith(norm(i.color)));
+    if (!byColor.length) { if (!first) first = { pre: { code } }; continue; }
+    const r2 = rest.slice(norm(byColor[0].color).length), color = byColor[0].color;
+    const labs = i => (i.lab || [i.size]).map(norm).filter(Boolean), r3 = r2.replace(/^0+/, '');
+    /* 1순위: 매장 표기(FFF·44·55·66·77·67)와 같은 칸, 2순위: 원본 머리글의 다른 표기 */
+    let hit = byColor.filter(i => norm(i.size) === r2 || norm(i.size) === r3);
+    if (hit.length !== 1) hit = byColor.filter(i => labs(i).includes(r2) || labs(i).includes(r3));
+    if (!hit.length) hit = byColor.filter(i => labs(i).some(l => r2.includes(l)));
+    if (hit.length === 1) return { hit: hit[0] };
+    if (byColor.length === 1 && !r2) return { hit: byColor[0] };
+    return { many: code + ' ' + color, pre: { code, color } };
+  }
+  return first || { pre: {} };
 }
 /* 확인 카드: 찍은 뒤 바로 입력하지 않고 한 번 확인 */
 const cf = $('#cf'), cq = []; let C = null, mode = 'count';
@@ -550,7 +557,7 @@ function drawSale(r) {
   let body = '<div class="pv"><span class="t" style="color:var(--mut)">팔린 사이즈를 골라 주세요</span></div>';
   if (r.sel) {
     const st0 = +r.sel.stock || 0, q = r.qty;
-    body = `<div class="pv"><span><span class="t" style="display:block">전산 ${st0} → <b>${st0 - q}</b></span><span class="sub">실사 수량 ${esc(+r.sel.cnt || 0)}개는 그대로</span></span>
+    body = `<div class="pv"><span><span class="t" style="display:block">전산 ${st0} → <b>${st0 - q}</b></span><span class="sub">${(+r.sel.cnt || 0) > 0 ? `실사 ${esc(+r.sel.cnt || 0)} → ${Math.max(0, (+r.sel.cnt || 0) - q)}` : '실사 0 (센 옷 없음)'}</span></span>
       <span class="stp"><button type="button" data-c="dec" aria-label="수량 빼기">&minus;</button><span>${q}</span><button type="button" data-c="inc" aria-label="수량 더하기">+</button></span></div>
       ${st0 - q < 0 ? '<div class="warn">전산 수량보다 많이 팔렸어요. 확인해 주세요.</div>' : ''}`;
   }
@@ -566,9 +573,10 @@ cf.addEventListener('click', e => {
   if (a === 'sell') {
     if (!C.sel) { toast('사이즈를 먼저 골라 주세요'); return; }
     const i = C.sel, q = C.qty;
-    i.stock = (+i.stock || 0) - q; i.sold = (+i.sold || 0) + q;
+    const c0 = +i.cnt || 0, dc = Math.min(c0, q);
+    i.stock = (+i.stock || 0) - q; i.sold = (+i.sold || 0) + q; i.cnt = c0 - dc;
     if (!i.barcode && !S.items.some(x => norm(x.barcode) === norm(C.raw))) i.barcode = C.raw;
-    save(`판매 ${label(i)} ${q}개`, { type: 'sale', itemId: i.id, qty: q, d: `전산 ${i.stock + q} → ${i.stock}` });
+    save(`판매 ${label(i)} ${q}개`, { type: 'sale', itemId: i.id, qty: q, dc, d: `전산 ${i.stock + q} → ${i.stock}` + (dc ? ` · 실사 ${c0} → ${i.cnt}` : '') });
     showLast(i, null, 'sold');
     try { navigator.vibrate && navigator.vibrate([40, 40, 40]); } catch (x) {}
     cf.close(); return;
@@ -906,7 +914,7 @@ $('#hList').addEventListener('click', e => {
   const l = S.log.find(x => x.id === b.dataset.id); if (!l) return; delId = l.id;
   const i = item(l.itemId);
   let eff = '품목을 찾을 수 없어 기록만 지워져요.';
-  if (i) { if (l.type === 'sale') eff = `삭제하면 전산 수량이 ${+i.stock || 0} → ${(+i.stock || 0) + l.qty}로 돌아가요.`;
+  if (i) { if (l.type === 'sale') eff = `삭제하면 전산 수량이 ${+i.stock || 0} → ${(+i.stock || 0) + l.qty}로 돌아가요.` + (l.dc ? ` 실사도 ${+i.cnt || 0} → ${(+i.cnt || 0) + l.dc}로 돌아가요.` : '');
     else { const nc = Math.max(0, (+i.cnt || 0) - l.qty); eff = `삭제하면 스캔수량이 ${+i.cnt || 0} → ${nc}로 돌아가요.`; } }
   $('#delMsg').textContent = `${l.m} (${hm(l.ts)}). ${eff}`;
   $('#delDlg').showModal();
@@ -915,7 +923,7 @@ $('#delNo').addEventListener('click', () => $('#delDlg').close());
 $('#delYes').addEventListener('click', () => {
   const l = S.log.find(x => x.id === delId); $('#delDlg').close(); if (!l) return;
   const i = item(l.itemId);
-  if (i) { if (l.type === 'sale') { i.stock = (+i.stock || 0) + l.qty; i.sold = Math.max(0, (+i.sold || 0) - l.qty); } else i.cnt = Math.max(0, (+i.cnt || 0) - l.qty); }
+  if (i) { if (l.type === 'sale') { i.stock = (+i.stock || 0) + l.qty; i.sold = Math.max(0, (+i.sold || 0) - l.qty); i.cnt = (+i.cnt || 0) + (l.dc || 0); } else i.cnt = Math.max(0, (+i.cnt || 0) - l.qty); }
   S.log = S.log.filter(x => x.id !== delId); delId = null;
   save(); toast('기록을 삭제했어요');
 });
