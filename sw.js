@@ -1,5 +1,5 @@
 // SOUP 재고 앱 오프라인 저장소. 앱을 고치면 VERSION 숫자를 올려 주세요.
-const VERSION = 'soup-stock-v5';
+const VERSION = 'soup-stock-v6';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './vendor/xlsx.full.min.js', './vendor/zxing.min.js', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

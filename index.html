@@ -30,6 +30,7 @@ button,label.btn{cursor:pointer}
 .btn{height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--ink);background:var(--ink);color:#fff;font-weight:700;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;transition:transform .12s}
 .btn:active,.ib:active,.qb:active{transform:scale(.97)}
 .btn.ghost{background:var(--card);color:var(--ink);border-color:var(--line)}
+.btn[hidden],.kb[hidden]{display:none!important}
 .btn.red{background:var(--card);color:var(--red);border-color:#f0c8c6}
 .ib{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:inline-grid;place-items:center;font-size:20px;transition:transform .12s}
 .ph,.ph-bold{line-height:1}
@@ -108,6 +109,17 @@ body.sale .shot{background:var(--red);border-color:var(--red)}
 .ask b{font-size:15px}.ask small{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
 .ask button.on{border:2px solid var(--red);padding:11px 7px}
 .btn.sale{background:var(--red);border-color:var(--red)}
+#imp{max-height:92dvh}
+#impDiff{display:grid;gap:10px}#impDiff[hidden]{display:none}
+.dsum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.dsum div{background:var(--soft);border-radius:10px;padding:8px 4px;text-align:center}
+.dsum b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.dsum span{font-size:12px;color:var(--mut)}
+.dsum .up b{color:#0F6E56}.dsum .dn b{color:var(--red)}.dsum .nw b{color:var(--acc)}
+.dtot{display:flex;justify-content:space-between;font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums}.dtot b{color:var(--ink)}
+.dl{list-style:none;margin:0;padding:0;max-height:34dvh;overflow:auto}
+.dl li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--soft);font-size:14px}
+.dl small{display:block;font-size:12px}.dl .v{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.dl .up{color:#0F6E56}.dl .dn{color:var(--red)}.dl .nw{color:var(--acc)}.dl .gn{color:var(--mut)}
 .zone{margin-top:18px;border:1px solid #f0c8c6;background:var(--reds);border-radius:12px;padding:14px;display:grid;gap:10px}
 .zt{color:var(--red);font-size:16px}
 .zd{margin:0;font-size:14px;color:#7a2a27;line-height:1.5}
@@ -317,9 +329,16 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
   <div class="f">
     <h3>엑셀 불러오기</h3>
     <p id="impMsg"></p>
+    <div id="impDiff" hidden>
+      <div class="dsum" id="dSum"></div>
+      <div class="dtot" id="dTot"></div>
+      <div class="hchips" id="dChips"></div>
+      <ul class="dl" id="dList"></ul>
+      <button type="button" class="btn ghost" id="dMore" style="width:100%" hidden></button>
+    </div>
     <div class="vstack">
-      <button type="button" class="btn" id="impReplace"><i class="ph ph-swap"></i>전체 바꾸기 (스캔수량 0부터)</button>
-      <button type="button" class="btn ghost" id="impMerge"><i class="ph ph-git-merge"></i>합치기 (스캔수량 유지)</button>
+      <button type="button" class="btn" id="impMerge"><i class="ph ph-check"></i>그대로 적용 (실사 수량 유지)</button>
+      <button type="button" class="btn ghost" id="impReplace"><i class="ph ph-swap"></i>전체 바꾸기 (실사 0부터)</button>
       <button type="button" class="btn ghost" id="impCancel">취소</button>
     </div>
   </div>
@@ -375,7 +394,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY = 'soup-stock-pwa-v1';
-const APP_VER = 'v5';
+const APP_VER = 'v6';
 let S = JSON.parse($('#data').textContent);
 try { const L = JSON.parse(localStorage.getItem(KEY) || 'null'); if (L && Array.isArray(L.items)) S = L; } catch (e) {}
 let editId = null, art = null, timer = null, pending = null, pendingHead = null, filter = 'all', limit = 60;
@@ -717,9 +736,37 @@ function mapHeader(row) {
   }
   return m;
 }
+/* 지금 DB와 새 엑셀 비교 */
+let D = null, dF = 'all', dLim = 30;
+function makeDiff() {
+  const kf = pendingHead ? ccs : keyOf, now = new Map(S.items.map(i => [kf(i), i])), nk = new Set(), rows = [];
+  for (const n of pending) { const k = kf(n); nk.add(k); const o = now.get(k), a = o ? +o.stock || 0 : null, b = +n.stock || 0;
+    if (!o) rows.push({ t: 'nw', i: n, a, b }); else if (b > a) rows.push({ t: 'up', i: n, a, b }); else if (b < a) rows.push({ t: 'dn', i: n, a, b }); }
+  if (pendingHead) for (const [k, o] of now) if (!nk.has(k) && (+o.stock || 0) !== 0) rows.push({ t: 'gn', i: o, a: +o.stock || 0, b: 0 });
+  const before = S.items.reduce((s, i) => s + (+i.stock || 0), 0);
+  const after = pending.reduce((s, i) => s + (+i.stock || 0), 0) + (pendingHead ? 0 : S.items.filter(i => !pending.some(n => kf(n) === kf(i))).reduce((s, i) => s + (+i.stock || 0), 0));
+  return { rows, before, after };
+}
+const DT = { up: '늘어남', dn: '줄어듦', nw: '새 품목', gn: '없어짐' };
+function drawDiff() {
+  const r = D.rows, c = t => r.filter(x => x.t === t).length;
+  $('#dSum').innerHTML = [['up', '늘어남'], ['dn', '줄어듦'], ['nw', '새 품목'], ['gn', '없어짐']].map(([t, l]) => `<div class="${t}"><b>${fmt(c(t))}</b><span>${l}</span></div>`).join('');
+  $('#dTot').innerHTML = `<span>전산 합계</span><span>${fmt(D.before)} → <b>${fmt(D.after)}</b></span>`;
+  $('#dChips').innerHTML = [['all', `전체 ${fmt(r.length)}`], ['up', '늘어남'], ['dn', '줄어듦'], ['nw', '새 품목'], ['gn', '없어짐']].map(([f, l]) => `<button type="button" data-f="${f}" class="${f === dF ? 'on' : ''}">${l}</button>`).join('');
+  const list = r.filter(x => dF === 'all' || x.t === dF);
+  $('#dList').innerHTML = list.slice(0, dLim).map(x => `<li><span>${esc(label(x.i))}<small class="${x.t}">${DT[x.t]}</small></span><span class="v ${x.t}">${x.a == null ? '없음' : fmt(x.a)} → ${fmt(x.b)}</span></li>`).join('')
+    || '<li><span style="color:var(--mut)">바뀐 품목이 없어요.</span></li>';
+  $('#dMore').hidden = list.length <= dLim; $('#dMore').textContent = `${fmt(list.length - dLim)}개 더 보기`;
+}
+$('#dChips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { dF = b.dataset.f; dLim = 30; drawDiff(); } });
+$('#dMore').addEventListener('click', () => { dLim += 50; drawDiff(); });
 function askImport(msg) {
+  const has = !S.sample && S.items.length > 0;
+  $('#impMerge').hidden = !has; $('#impDiff').hidden = !has;
+  $('#impReplace').className = has ? 'btn ghost' : 'btn';
+  if (has) { D = makeDiff(); dF = 'all'; dLim = 30; drawDiff();
+    msg = D.rows.length ? `지금 DB와 비교해서 ${fmt(D.rows.length)}개 품목이 바뀌어요. 실사로 센 숫자는 그대로 두고 전산 숫자만 새 엑셀 값으로 바꿔요.` : '지금 DB와 전산 숫자가 모두 같아요. 바뀌는 품목이 없어요.'; }
   $('#impMsg').textContent = msg;
-  $('#impMerge').hidden = S.sample || !S.items.length;
   if (menu.open) menu.close();
   $('#imp').showModal();
 }
@@ -771,7 +818,7 @@ $('#impMerge').addEventListener('click', () => {
     else { S.items.push(n); add++; }
   }
   if (pendingHead) { const nk = new Set(pending.map(ccs)); S.items.forEach(i => { if (!nk.has(ccs(i))) i.stock = 0; }); }
-  $('#imp').close(); save(`엑셀 합치기: 갱신 ${up}, 추가 ${add}`); toast(`전체재고 ${up}개 갱신, ${add}개 추가`); pending = null;
+  const nr = D ? D.rows.length : up; $('#imp').close(); save(`전산 엑셀 적용: 바뀐 품목 ${nr}개 (새 품목 ${add}개)`); toast(nr ? `전산 숫자를 적용했어요. 바뀐 품목 ${nr}개` : '바뀐 품목이 없어요'); pending = null;
 });
 
 const HEAD = ['바코드','품번','컬러','사이즈','상품명','전체재고','스캔수량','남은재고','판매'];
