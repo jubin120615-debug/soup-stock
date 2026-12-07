@@ -58,6 +58,13 @@ dialog.live::backdrop{background:#111}
 .lx{width:48px;height:48px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:30px;line-height:1}
 .lx.lt{font-size:22px}.lx.lt.on{background:#fff;color:#111}
 #liveHint.warn{background:rgba(201,48,44,.9);border-radius:10px;padding:6px 10px;text-shadow:none}
+.zbar{position:absolute;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px}
+.zbar button{width:52px;height:52px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:15px;font-weight:700}
+.zbar button.on{background:#fff;color:#111}
+.fring{position:absolute;width:76px;height:76px;margin:-38px 0 0 -38px;border:2px solid #ffd54a;border-radius:12px;pointer-events:none;animation:fr .9s ease-out forwards}
+@keyframes fr{0%{transform:scale(1.4);opacity:1}70%{transform:scale(1);opacity:1}100%{opacity:0}}
+.live video{transform-origin:50% 42%;transition:transform .2s}
+.ver{text-align:center;font-size:12px;color:var(--mut);margin-top:14px}
 .lbot{position:absolute;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));text-align:center;font-size:14px;font-weight:700}
 .lbot span{background:rgba(0,0,0,.5);border-radius:999px;padding:8px 16px}
 .lbot span.sale{background:var(--red)}
@@ -243,6 +250,7 @@ header.cap{margin:12px 0 0;padding:6px 6px 6px 8px;background:var(--card);border
       <input id="wipeIn" autocomplete="off" placeholder="초기화 라고 입력하세요" aria-label="확인 문구 입력">
       <button type="button" class="btn sale" id="wipeBtn" aria-disabled="true">전체 초기화</button>
     </div>
+    <p class="ver" id="appVer"></p>
   </div></main>
 <main class="view" id="vHist" hidden>
   <div class="hh"><h2 id="hTitle">기록</h2><span class="mnav"><button type="button" class="ib" id="hPrev" aria-label="이전 달"><span style="font-size:22px">&lsaquo;</span></button><span id="hMonth"></span><button type="button" class="ib" id="hNext" aria-label="다음 달"><span style="font-size:22px">&rsaquo;</span></button></span></div>
@@ -349,6 +357,8 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
   <video id="vid" playsinline muted></video>
   <div class="lframe" aria-hidden="true"><i></i></div>
   <div class="ltop"><span id="liveHint">택 바코드를 네모 안에 맞춰 주세요</span><span style="display:flex;gap:8px"><button type="button" id="torchBtn" class="lx lt" aria-label="손전등" hidden>&#9728;</button><button type="button" id="liveClose" class="lx" aria-label="닫기">&times;</button></span></div>
+  <div class="fring" id="fring" hidden></div>
+  <div class="zbar" id="zbar"></div>
   <div class="lbot" id="liveMode"></div>
 </dialog>
 <dialog id="bkDlg" class="sheet"><div class="f"><h3 id="bkT">어제 작업을 백업할까요?</h3><p id="bkMsg"></p>
@@ -365,6 +375,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY = 'soup-stock-pwa-v1';
+const APP_VER = 'v3';
 let S = JSON.parse($('#data').textContent);
 try { const L = JSON.parse(localStorage.getItem(KEY) || 'null'); if (L && Array.isArray(L.items)) S = L; } catch (e) {}
 let editId = null, art = null, timer = null, pending = null, pendingHead = null, filter = 'all', limit = 60;
@@ -862,7 +873,16 @@ document.body.classList.add('scanbg');
 /* 실시간 스캔 */
 const live = $('#live'), vid = $('#vid');
 let stream = null, liveT = null, det = null, zr = null, lastCode = '', lastAt = 0, livePaused = false;
-const cvs = document.createElement('canvas');
+const cvs = document.createElement('canvas'), ccv = document.createElement('canvas');
+let flip = false;
+/* 화면 가운데(네모 칸 부근)만 잘라서 키워 읽기 */
+function centerCrop() {
+  const vw = vid.videoWidth, vh = vid.videoHeight, z = hwZoom ? 1.4 : Math.max(1.4, zoom);
+  const cw = vw / z, ch = Math.min(vh, cw * 0.5), cx = (vw - cw) / 2, cy = Math.max(0, vh * 0.42 - ch / 2);
+  const ow = Math.min(2200, Math.round(cw * 2.2)), oh = Math.round(ow * ch / cw);
+  ccv.width = ow; ccv.height = oh; ccv.getContext('2d', { willReadFrequently: true }).drawImage(vid, cx, cy, cw, ch, 0, 0, ow, oh);
+  return ccv;
+}
 function liveModeTxt() { $('#liveMode').innerHTML = mode === 'sale' ? '<span class="sale">판매 모드</span>' : '<span>실사 모드</span>'; }
 async function openLive() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('이 브라우저는 카메라를 바로 쓸 수 없어요. 사진 찍기를 써 주세요'); return; }
@@ -872,9 +892,11 @@ async function openLive() {
   torchOn = false; $('#torchBtn').classList.remove('on'); $('#torchBtn').hidden = true;
   try {
     const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {};
+    camCap = cap; camTrack = tr;
     if (cap.focusMode && cap.focusMode.includes('continuous')) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
     if (cap.torch) $('#torchBtn').hidden = false;
   } catch (e) {}
+  setupZoom();
   try { await vid.play(); } catch (e) {}
   det = null;
   if ('BarcodeDetector' in window) { try { det = new BarcodeDetector(); } catch (e) { det = null; } }
@@ -885,12 +907,19 @@ async function tick() {
   if (!live.open) return;
   if (!livePaused && vid.readyState >= 2 && vid.videoWidth) {
     try {
-      if (det) { const r = await det.detect(vid); if (r.length) pick(r.map(x => x.rawValue)); }
+      if (det) {
+        let r = [];
+        flip = !flip;
+        if (flip || zoom === 1) r = await det.detect(vid);
+        if (!r.length) { const c = centerCrop(); r = await det.detect(c); }
+        if (r.length) pick(r.map(x => x.rawValue));
+      }
       else if (zr) {
         const w = Math.min(1280, vid.videoWidth), h = Math.round(vid.videoHeight * w / vid.videoWidth);
         cvs.width = w; cvs.height = h; cvs.getContext('2d', { willReadFrequently: true }).drawImage(vid, 0, 0, w, h);
         const found = [], dec = c => { try { const r = zr.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))); if (r && !found.includes(r.getText())) found.push(r.getText()); } catch (e) {} };
         dec(cvs);
+        if (!found.some(isKnown)) dec(centerCrop());
         if (!found.some(isKnown)) for (const [y0, hh] of [[0, h / 2], [h / 2, h / 2], [h / 4, h / 2]]) { const c2 = document.createElement('canvas'); c2.width = w; c2.height = hh; c2.getContext('2d').drawImage(cvs, 0, y0, w, hh, 0, 0, w, hh); dec(c2); if (found.some(isKnown)) break; }
         if (found.length) pick(found);
       }
@@ -899,7 +928,35 @@ async function tick() {
   liveT = setTimeout(tick, det ? 180 : 260);
 }
 /* 바코드가 여러 개 보이면 목록에 있는 품번 바코드를 고르고, 모르는 바코드만 보이면 잠깐 더 찾아요 */
-let unk = null, torchOn = false;
+let unk = null, torchOn = false, camCap = {}, camTrack = null, zoom = 1, hwZoom = false;
+/* 확대: 카메라가 지원하면 진짜 확대, 아니면 화면 확대 + 가운데만 잘라서 읽기 */
+function setupZoom() {
+  const z = camCap && camCap.zoom; hwZoom = !!(z && z.max >= 2);
+  const levels = hwZoom ? [1, 2, 3].filter(v => v <= z.max) : [1, 2, 3];
+  $('#zbar').innerHTML = levels.map(v => `<button type="button" data-z="${v}">${v}x</button>`).join('');
+  setZoom(2);
+}
+async function setZoom(v) {
+  zoom = v; document.querySelectorAll('#zbar button').forEach(b => b.classList.toggle('on', +b.dataset.z === v));
+  if (hwZoom) { try { await camTrack.applyConstraints({ advanced: [{ zoom: v }] }); vid.style.transform = ''; return; } catch (e) { hwZoom = false; } }
+  vid.style.transform = v > 1 ? `scale(${v})` : '';
+}
+$('#zbar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setZoom(+b.dataset.z); });
+/* 눌러서 초점 */
+async function tapFocus(ev) {
+  if (ev.target.closest('button')) return;
+  const r = live.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+  const f = $('#fring'); f.hidden = true; void f.offsetWidth; f.style.left = ev.clientX - r.left + 'px'; f.style.top = ev.clientY - r.top + 'px'; f.hidden = false;
+  if (!camTrack) return;
+  try {
+    const adv = {}; if (camCap.pointsOfInterest !== undefined || 'pointsOfInterest' in (camTrack.getSettings ? camTrack.getSettings() : {})) adv.pointsOfInterest = [{ x, y }];
+    const fm = camCap.focusMode || []; adv.focusMode = fm.includes('single-shot') ? 'single-shot' : fm.includes('continuous') ? 'continuous' : undefined;
+    if (!adv.focusMode) delete adv.focusMode;
+    await camTrack.applyConstraints({ advanced: [adv] });
+    if (adv.focusMode === 'single-shot' && fm.includes('continuous')) setTimeout(() => camTrack && camTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}), 1800);
+  } catch (e) {}
+}
+live.addEventListener('click', tapFocus);
 const isKnown = c => { const r = resolve(c); return !!(r && r.group.length); };
 function setHint(t) { const h = $('#liveHint'); h.textContent = t || '택 바코드를 네모 안에 맞춰 주세요'; h.classList.toggle('warn', !!t); }
 function pick(codes) {
@@ -921,7 +978,7 @@ function onLive(code) {
   if (!cf.open && !dlg.open) livePaused = false;
 }
 function resumeLive() { if (live.open && !cq.length && !cf.open && !dlg.open) setTimeout(() => { livePaused = false; lastAt = Date.now(); }, 500); }
-function closeLive() { clearTimeout(liveT); if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; vid.srcObject = null; if (live.open) live.close(); }
+function closeLive() { clearTimeout(liveT); camTrack = null; vid.style.transform = ''; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; vid.srcObject = null; if (live.open) live.close(); }
 $('#shotBtn').addEventListener('click', openLive);
 $('#liveClose').addEventListener('click', closeLive);
 live.addEventListener('cancel', e => { e.preventDefault(); closeLive(); });
@@ -975,7 +1032,9 @@ $('#bkNow').addEventListener('click', () => { S.askDay = tk(); $('#bkDlg').close
 let instEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; $('#instBtn').hidden = false; });
 $('#instBtn').addEventListener('click', async () => { if (!instEvt) return; instEvt.prompt(); try { await instEvt.userChoice; } catch (e) {} instEvt = null; $('#instBtn').hidden = true; });
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+try { const pv = localStorage.getItem('soup-stock-ver'); if (pv && pv !== APP_VER) setTimeout(() => toast(`새 버전(${APP_VER})으로 업데이트했어요`), 900); localStorage.setItem('soup-stock-ver', APP_VER); } catch (e) {}
+$('#appVer').textContent = `앱 버전 ${APP_VER}`;
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
 
 render(); wipeMsg(); bkInfo(); $('#sync').textContent = '저장됨'; $('#sync').className = 'pill ok';
