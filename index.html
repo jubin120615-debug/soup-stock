@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SOUP 재고</title>
+<meta name="theme-color" content="#f2f2f4">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SOUP 재고">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<style>
+/* VOICE: 매장 직원이 한 손으로 쓰는 차분한 실사 도구. 흰 배경 고정(사용자 요청).
+   IDEA: 실사 진행표. 맨 위 진행률 한 줄, 그 아래 품번별 사이즈 줄.
+   PICTURE: 큰 스캔 숫자와 얇은 진행선, 바로 아래 촬영 버튼.
+   COLOUR and TYPE: off-white 바탕, zinc 먹색, 강조 하나 코발트 #2453d6, 오류만 빨강 / Pretendard
+   LAYOUT: 한 열, 폰 우선, 최대 760px. 모서리 규칙: 버튼·카드·입력 12px, 세그먼트·칩은 pill. */
+:root{color-scheme:light;--bg:#fcfcfd;--card:#fff;--ink:#18181b;--mut:#71717a;--line:#e4e4e7;--soft:#f4f4f5;--acc:#2453d6;--accs:#eaf0fd;--red:#c9302c;--reds:#fbeceb}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px 80px}
+button,input,select{font:inherit;color:inherit}
+button,label.btn{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn{height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--ink);background:var(--ink);color:#fff;font-weight:700;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;transition:transform .12s}
+.btn:active,.ib:active,.qb:active{transform:scale(.97)}
+.btn.ghost{background:var(--card);color:var(--ink);border-color:var(--line)}
+.btn.red{background:var(--card);color:var(--red);border-color:#f0c8c6}
+.ib{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:inline-grid;place-items:center;font-size:20px;transition:transform .12s}
+.ph,.ph-bold{line-height:1}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0 4px}
+h1{font-size:17px;line-height:1.2;margin:0;font-weight:800;letter-spacing:-.02em}
+.sub{color:var(--mut);font-size:13px;margin-top:2px}
+body.scanbg{background:#f2f2f4}
+.alt{display:flex;justify-content:center;gap:4px}
+.alt .kb{cursor:pointer}
+.nodata{text-align:center;font-size:14px;color:var(--mut);background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:12px}
+.nodata[hidden]{display:none}
+dialog.live{width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;margin:0;padding:0;border:0;border-radius:0;background:#111;color:#fff}
+dialog.live::backdrop{background:#111}
+.live video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lframe{position:absolute;left:50%;top:42%;width:min(80vw,420px);height:150px;transform:translate(-50%,-50%);border:3px solid #fff;border-radius:16px;box-shadow:0 0 0 100vmax rgba(0,0,0,.35)}
+.lframe i{position:absolute;left:10px;right:10px;top:50%;height:2px;background:#e24b4a;animation:scanl 1.6s ease-in-out infinite alternate}
+@keyframes scanl{from{transform:translateY(-55px)}to{transform:translateY(55px)}}
+.ltop{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;font-size:15px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.lx{width:48px;height:48px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:30px;line-height:1}
+.lbot{position:absolute;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));text-align:center;font-size:14px;font-weight:700}
+.lbot span{background:rgba(0,0,0,.5);border-radius:999px;padding:8px 16px}
+.lbot span.sale{background:var(--red)}
+.bk{border:1px solid #c9d6f6;background:var(--accs);border-radius:12px;padding:14px;display:grid;gap:10px;margin:6px 0}
+.bt{color:var(--acc);font-size:16px}
+.bd{margin:0;font-size:13px;color:#2f4a8a;line-height:1.5}
+.hh{display:flex;justify-content:space-between;align-items:center;padding:18px 0 6px}
+.hh h2{margin:0;font-size:22px;font-weight:800}
+.mnav{display:flex;align-items:center;gap:4px;font-weight:600;font-variant-numeric:tabular-nums}
+.ib .fb{display:none}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.cal .w{font-size:12px;color:var(--mut);padding:4px 0}
+.cal .w:first-child{color:var(--red)}
+.cal button{height:48px;border:0;border-radius:12px;background:none;display:grid;align-content:center;justify-items:center;gap:2px;font-size:15px;font-variant-numeric:tabular-nums}
+.cal button small{font-size:10px;color:var(--acc);font-weight:700;min-height:12px}
+.cal button.x{visibility:hidden}
+.cal button.today{box-shadow:inset 0 0 0 1px var(--line)}
+.cal button.on{background:var(--ink);color:#fff}.cal button.on small{color:#fff}
+.hday{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.hdh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.hdh b{font-size:17px}.hdh span{font-size:13px;color:var(--mut)}
+.back{border:0;background:none;color:var(--acc);font-size:15px;padding:6px 0}
+.hchips[hidden]{display:none}
+.hchips{display:flex;gap:6px;margin:10px 0 2px;overflow-x:auto}
+.hchips button{flex:none;height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:13px;color:var(--mut)}
+.hchips button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.hl{list-style:none;margin:8px 0 0;padding:0}
+.hl li{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--soft)}
+.hl .ic{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:15px;font-weight:800}
+.hl .ic.scan,.hl .ic.adj{background:var(--accs);color:var(--acc)}.hl .ic.sale{background:var(--reds);color:var(--red)}.hl .ic.etc{background:var(--soft);color:var(--mut)}
+.hl .m{font-size:14px;line-height:1.35;overflow-wrap:anywhere}.hl .m small{display:block;color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums}
+.hl .del{border:1px solid #f0c8c6;color:var(--red);background:var(--card);border-radius:999px;height:34px;padding:0 12px;font-size:13px}
+.hl .empty{display:block;color:var(--mut);padding:24px 0;text-align:center;border:0}
+.mode{display:flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px;margin-top:12px}
+.mode button{flex:1;height:40px;border:0;border-radius:999px;background:none;font-size:15px;font-weight:600;color:var(--mut)}
+.mode button.on{background:var(--ink);color:#fff}
+body.sale .mode button.on{background:var(--red)}
+body.sale .shot{background:var(--red);border-color:var(--red)}
+.ask{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ask button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px 8px;text-align:center;display:grid;gap:3px}
+.ask b{font-size:15px}.ask small{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+.ask button.on{border:2px solid var(--red);padding:11px 7px}
+.btn.sale{background:var(--red);border-color:var(--red)}
+.zone{margin-top:18px;border:1px solid #f0c8c6;background:var(--reds);border-radius:12px;padding:14px;display:grid;gap:10px}
+.zt{color:var(--red);font-size:16px}
+.zd{margin:0;font-size:14px;color:#7a2a27;line-height:1.5}
+.zone input{height:48px;border:1px solid #f0c8c6;border-radius:12px;padding:0 14px;font-size:16px;background:var(--card)}
+.btn.sale[aria-disabled="true"]{opacity:.45}
+body.scanbg .prog{background:#e1e1e5}
+body.scanbg .tabs{background:rgba(255,255,255,.96)}
+header.cap{margin:12px 0 0;padding:6px 6px 6px 8px;background:var(--card);border:1px solid var(--line);border-radius:999px;box-shadow:0 4px 14px rgba(24,24,27,.06)}
+.capl{display:flex;align-items:center;gap:10px}
+.capi{width:32px;height:32px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:800;font-size:14px}
+.capn{font-weight:800;font-size:16px;letter-spacing:-.01em}
+.pill{font-size:12px;font-weight:600;border-radius:999px;padding:5px 11px;background:var(--soft);color:var(--mut);white-space:nowrap}
+.pill.ok{background:var(--accs);color:var(--acc)}
+.pill.bad{background:var(--reds);color:var(--red)}
+.pill:empty{display:none}
+.view[hidden]{display:none!important}
+#vScan{min-height:calc(100dvh - 84px);display:flex;flex-direction:column}
+.stage{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:12px 0 24px}
+.shot{height:min(42vh,320px);flex-direction:column;gap:14px;font-size:22px;border-radius:20px}
+.shot i{font-size:56px}
+.mini{display:flex;justify-content:space-between;font-size:14px;color:var(--mut);font-variant-numeric:tabular-nums}
+.mini b{color:var(--ink)}
+.neg{font-size:12px;color:var(--mut);margin-left:2px}
+.prog{height:6px;border-radius:999px;background:var(--soft);margin:8px 0 0;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--acc);border-radius:999px;transition:width .4s cubic-bezier(.16,1,.3,1)}
+.kb{background:none;border:0;color:var(--mut);font-size:15px;padding:10px;align-self:center;display:inline-flex;gap:6px;align-items:center}
+.manual{display:none;gap:8px}
+.manual.on{display:flex}
+.manual input{flex:1;height:52px;border:1px solid var(--line);border-radius:12px;padding:0 14px;font-size:17px;background:var(--card)}
+.last{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px;border-radius:14px;background:var(--accs)}
+.last[hidden]{display:none}
+.last>i{font-size:22px;color:var(--acc)}
+.last .t{font-size:12px;color:var(--mut)}
+.last .nm{font-weight:700;line-height:1.3;font-size:15px}
+.last .n{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;text-align:right;line-height:1}
+.last .n small{display:block;font-size:12px;font-weight:500;color:var(--mut);margin-top:3px}
+.last.err{background:var(--reds)}.last.err>i{color:var(--red)}.last.busy>i{color:var(--mut)}
+.last.hit{animation:pop .45s cubic-bezier(.16,1,.3,1)}
+@keyframes pop{0%{transform:scale(.97);opacity:.6}100%{transform:none;opacity:1}}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;background:rgba(252,252,253,.96);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+.tabs button{border:0;background:none;height:56px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:12px;color:var(--mut);border-radius:12px}
+.tabs button i{font-size:24px}
+.tabs button.on{color:var(--ink);font-weight:700}
+.tabs button.on i{color:var(--acc)}
+.wrap{padding-bottom:96px}
+.hero{padding:16px 0 4px}
+.big{display:flex;align-items:baseline;gap:8px;font-variant-numeric:tabular-nums}
+.big b{font-size:clamp(36px,11vw,52px);font-weight:800;line-height:1;letter-spacing:-.03em}
+.big span{font-size:18px;color:var(--mut);font-weight:600}
+.facts{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--mut);margin-top:10px}
+.facts b{color:var(--ink);font-variant-numeric:tabular-nums}
+.facts .over b{color:var(--red)}
+</style>
+<main class="view" id="vScan">
+  <header class="cap"><div class="capl"><span class="capi">S</span><span class="capn">SOUP 속초점</span></div><span id="sync" class="pill">저장됨</span></header>
+  <div class="mode" id="mode" role="tablist" aria-label="작업 모드"><button type="button" data-m="count" class="on">실사</button><button type="button" data-m="sale">판매</button></div>
+  <div class="stage">
+    <button type="button" class="btn shot" id="shotBtn"><i class="ph-bold ph-barcode" id="shotIco"></i><span id="shotTxt">바코드 스캔</span></button>
+    <div class="nodata" id="noData" hidden>데이터 탭에서 전산 엑셀을 먼저 불러오세요</div>
+    <div class="last" id="last" hidden></div>
+    <div class="alt"><label class="kb"><i class="ph ph-camera"></i>사진 찍기<input type="file" id="cam" accept="image/*" capture="environment" hidden></label><button class="kb" id="kbBtn" type="button"><i class="ph ph-keyboard"></i>번호로 입력</button></div>
+    <form class="manual" id="mForm"><input id="mCode" inputmode="numeric" placeholder="바코드 번호 또는 스캐너" autocomplete="off" aria-label="바코드 번호"><button class="btn" style="height:52px">확인</button></form>
+  </div>
+  <div style="padding-bottom:8px"><div class="mini"><span>스캔 <b id="mCnt">0</b> / <span id="mStock">0</span><small id="negNote" class="neg"></small></span><span id="mPct"></span></div><div class="prog"><i id="mBar"></i></div></div>
+</main>
+<main class="view" id="vList" hidden>
+<section class="hero">
+  <div class="big"><b id="sCnt">0</b><span>/ <span id="sStock">0</span>개 스캔</span></div>
+  <div class="facts"><span>남은 <b id="sLeft">0</b>개</span><span id="fOver" class="over" hidden>초과 <b id="sOver">0</b>개</span><span id="fPct"></span><span id="negNote2"></span></div>
+</section>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);padding:20px 0 10px;display:grid;gap:10px}
+.sw{position:relative}
+.sw i{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--mut);font-size:18px}
+.search{width:100%;height:46px;border:1px solid var(--line);border-radius:12px;padding:0 14px 0 40px;font-size:16px;background:var(--card)}
+.seg{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{flex:none;height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:14px;color:var(--mut);white-space:nowrap}
+.seg button b{font-weight:600;margin-left:4px;font-variant-numeric:tabular-nums}
+.seg button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+</style>
+<div class="bar">
+  <div class="sw"><i class="ph ph-magnifying-glass"></i><input class="search" id="q" type="search" placeholder="품번, 컬러, 바코드 검색" autocomplete="off" aria-label="검색"></div>
+  <div class="seg" id="seg">
+    <button data-f="all" class="on">전체<b id="cAll">0</b></button>
+    <button data-f="left">남은 것<b id="cLeft">0</b></button>
+    <button data-f="done">완료<b id="cDone">0</b></button>
+    <button data-f="over">초과<b id="cOver">0</b></button>
+  </div>
+</div>
+
+<style>
+.grp{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+.gh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:12px 14px 6px}
+.gh .c{font-weight:800;font-size:16px;letter-spacing:-.01em;overflow-wrap:anywhere}
+.gh .c span{font-weight:500;color:var(--mut);font-size:14px;margin-left:6px}
+.gh .s{font-size:13px;color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.gh .s.done{color:var(--acc);font-weight:600}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 8px 6px 14px}
+.row+.row{border-top:1px solid var(--soft)}
+.edit{background:none;border:0;padding:4px 0;text-align:left;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sz{font-weight:600;font-size:15px;min-width:64px}
+.st{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.st.done{color:var(--acc)}.st.over{color:var(--red);font-weight:600}
+.qr{display:flex;align-items:center}
+.qb{width:44px;height:44px;border-radius:999px;border:0;background:none;font-size:26px;font-weight:500;color:var(--mut);display:grid;place-items:center;transition:transform .12s}
+.qb.plus{color:var(--acc)}
+.qn{width:44px;height:40px;text-align:center;border:0;font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;background:none;-moz-appearance:textfield;padding:0}
+.qn::-webkit-inner-spin-button{display:none}
+.row.flash{animation:fl 1.2s}
+@keyframes fl{0%{background:var(--accs)}100%{background:transparent}}
+.empty{padding:48px 16px;text-align:center;color:var(--mut)}
+.empty i{font-size:34px;display:block;margin-bottom:8px}
+.more{width:100%;margin-top:4px}
+</style>
+<div id="list"></div>
+<div class="empty" id="empty" hidden><i class="ph ph-package"></i><span id="emptyMsg">조건에 맞는 품목이 없습니다.</span></div>
+<button class="btn ghost more" id="more" hidden>더 보기</button>
+</main>
+<main class="view" id="vXl" hidden><div class="f" style="padding:20px 0">
+    <h3 style="font-size:20px">데이터</h3>
+    <p>재고 엑셀을 넣으면 수량이 전체재고로 들어가고, 내보내면 전체, 스캔, 남은재고가 같은 양식으로 나옵니다.</p>
+    <div class="vstack">
+      <label class="btn"><i class="ph ph-upload-simple"></i>엑셀 불러오기<input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></label>
+      <button class="btn ghost" id="dl"><i class="ph ph-download-simple"></i>엑셀로 내보내기</button>
+      <div class="bk">
+        <b class="bt">백업</b>
+        <p class="bd" id="bkInfo"></p>
+        <div class="acts" style="margin:0"><button type="button" class="btn ghost" id="bkSave" style="flex:1">백업 저장</button><label class="btn ghost" style="flex:1">백업 불러오기<input type="file" id="bkFile" accept=".json,application/json" hidden></label></div>
+      </div>
+      <button type="button" class="btn ghost" id="instBtn" hidden><i class="ph ph-download-simple"></i>홈 화면에 앱 설치</button>
+      <button class="btn ghost" id="copy"><i class="ph ph-copy"></i>표 복사</button>
+      <button class="btn ghost" id="addBtn"><i class="ph ph-plus"></i>품목 직접 추가</button>
+      <button class="btn red" id="reset"><i class="ph ph-arrow-counter-clockwise"></i>스캔수량 0으로</button>
+    </div>
+    <div class="zone">
+      <b class="zt">DB 전체 초기화</b>
+      <p class="zd" id="wipeMsg"></p>
+      <input id="wipeIn" autocomplete="off" placeholder="초기화 라고 입력하세요" aria-label="확인 문구 입력">
+      <button type="button" class="btn sale" id="wipeBtn" aria-disabled="true">전체 초기화</button>
+    </div>
+  </div></main>
+<main class="view" id="vHist" hidden>
+  <div class="hh"><h2 id="hTitle">기록</h2><span class="mnav"><button type="button" class="ib" id="hPrev" aria-label="이전 달"><span style="font-size:22px">&lsaquo;</span></button><span id="hMonth"></span><button type="button" class="ib" id="hNext" aria-label="다음 달"><span style="font-size:22px">&rsaquo;</span></button></span></div>
+  <div id="calWrap"><div class="cal" id="cal"></div></div>
+  <section class="hday">
+    <div class="hdh"><button type="button" class="back" id="hBack" hidden>&lsaquo; 달력</button><b id="hDayT"></b><span id="hDayC"></span></div>
+    <div class="hchips" id="hChips" hidden><button data-f="all" class="on">전체</button><button data-f="scan">스캔</button><button data-f="sale">판매</button><button data-f="etc">기타</button></div>
+    <ul class="hl" id="hList"></ul>
+    <button type="button" class="btn ghost" id="hAll" style="width:100%;margin-top:10px" hidden></button>
+  </section>
+</main>
+<dialog id="delDlg" class="sheet"><div class="f"><h3>이 기록을 삭제할까요?</h3><p id="delMsg"></p><div class="acts"><button type="button" class="btn ghost" id="delNo" style="flex:1">취소</button><button type="button" class="btn sale" id="delYes" style="flex:1">삭제</button></div></div></dialog>
+<nav class="tabs" id="tabs"><button data-v="vScan" class="on"><i class="ph ph-barcode"></i>스캔</button><button data-v="vList"><i class="ph ph-list-numbers"></i>수량</button><button data-v="vHist"><i class="ph ph-calendar-blank"></i>기록</button><button data-v="vXl"><i class="ph ph-database"></i>데이터</button></nav>
+
+<style>
+dialog{border:0;border-radius:16px;padding:0;width:min(480px,94vw);box-shadow:0 24px 64px rgba(24,24,27,.22);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(24,24,27,.42)}
+@media(max-width:600px){dialog.sheet{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:16px 16px 0 0}}
+.f{padding:20px;display:grid;gap:12px}
+.f h3{margin:0;font-size:18px;display:flex;justify-content:space-between;align-items:center}
+.f p{margin:0;color:var(--mut);font-size:14px}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.fl{display:grid;gap:6px;font-size:13px;color:#52525b;font-weight:600}
+.fl input{height:46px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font-size:16px;color:var(--ink);font-weight:400}
+.acts{display:flex;gap:8px;justify-content:space-between;margin-top:4px;flex-wrap:wrap}
+.vstack{display:grid;gap:8px}
+.vstack .btn{justify-content:flex-start}
+.vstack .btn i{font-size:20px}
+.log{list-style:none;margin:0;padding:0;font-size:13px;max-height:180px;overflow:auto}
+.log li{padding:6px 0;display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--soft)}
+.log time{color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
+.toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,8px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;max-width:90vw;text-align:center;z-index:20}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+
+<dialog id="dlg">
+  <form class="f" id="frm" method="dialog">
+    <h3 id="dlgT">품목 추가</h3>
+    <label class="fl">바코드<input name="barcode" inputmode="numeric" placeholder="예: 8801234567890"></label>
+    <div class="g2">
+      <label class="fl">품번<input name="code" required placeholder="예: SB9DP31"></label>
+      <label class="fl">컬러<input name="color" placeholder="예: 04"></label>
+    </div>
+    <div class="g2">
+      <label class="fl">사이즈<input name="size" placeholder="예: 90(55)"></label>
+      <label class="fl">상품명 (선택)<input name="name" placeholder="비워두면 품번 표시"></label>
+    </div>
+    <div class="g2">
+      <label class="fl">전체재고<input name="stock" type="number" inputmode="numeric" value="0"></label>
+      <label class="fl">스캔수량<input name="cnt" type="number" inputmode="numeric" min="0" value="0"></label>
+    </div>
+    <input type="hidden" name="cat">
+    <div class="acts">
+      <button type="button" class="btn red" id="delBtn">삭제</button>
+      <span style="display:flex;gap:8px;margin-left:auto">
+        <button type="button" class="btn ghost" id="cancel">취소</button>
+        <button type="submit" class="btn">저장</button>
+      </span>
+    </div>
+  </form>
+</dialog>
+<dialog id="imp">
+  <div class="f">
+    <h3>엑셀 불러오기</h3>
+    <p id="impMsg"></p>
+    <div class="vstack">
+      <button type="button" class="btn" id="impReplace"><i class="ph ph-swap"></i>전체 바꾸기 (스캔수량 0부터)</button>
+      <button type="button" class="btn ghost" id="impMerge"><i class="ph ph-git-merge"></i>합치기 (스캔수량 유지)</button>
+      <button type="button" class="btn ghost" id="impCancel">취소</button>
+    </div>
+  </div>
+</dialog>
+<style>
+.cfh{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center}
+.thumb{width:64px;height:64px;border-radius:12px;background:var(--soft);object-fit:cover;display:grid;place-items:center;color:var(--mut);font-size:24px;overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.cfh .k{font-size:12px;color:var(--mut);overflow-wrap:anywhere}
+.cfh .nm{font-size:18px;font-weight:800;line-height:1.25}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:44px;padding:4px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);display:grid;justify-items:center;line-height:1.2}
+.chip b{font-size:15px}.chip small{font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}.chip.on small{color:#d4d4d8}
+.pv{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:var(--soft)}
+.pv .t{font-size:15px;font-variant-numeric:tabular-nums}.pv .t b{font-size:20px}
+.pv .t.over{color:var(--red)}
+.stp{display:flex;align-items:center;gap:2px;background:var(--card);border-radius:999px;border:1px solid var(--line)}
+.stp button{width:40px;height:40px;border:0;background:none;font-size:22px;border-radius:999px}
+.stp span{min-width:24px;text-align:center;font-weight:800;font-variant-numeric:tabular-nums}
+.warn{font-size:13px;color:var(--red)}
+.pv .sub{display:block;font-size:13px;color:var(--mut);margin-top:3px;font-variant-numeric:tabular-nums}
+.pv .sub.fin{color:var(--acc);font-weight:600}.pv .sub.bad{color:var(--red);font-weight:600}
+.gsum{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--mut);padding:0 4px;font-variant-numeric:tabular-nums}
+</style>
+<dialog id="cf" class="sheet">
+  <div class="f" id="cfBox" tabindex="-1" style="outline:none">
+    <div class="cfh"><div class="thumb" id="cfThumb"><i class="ph ph-barcode"></i></div>
+      <div><div class="k" id="cfCode"></div><div class="nm" id="cfName"></div></div></div>
+    <div id="cfBody"></div>
+    <div class="acts" id="cfActs"></div>
+  </div>
+</dialog>
+<dialog id="live" class="live" aria-label="바코드 실시간 스캔">
+  <video id="vid" playsinline muted></video>
+  <div class="lframe" aria-hidden="true"><i></i></div>
+  <div class="ltop"><span id="liveHint">택 바코드를 네모 안에 맞춰 주세요</span><button type="button" id="liveClose" class="lx" aria-label="닫기">&times;</button></div>
+  <div class="lbot" id="liveMode"></div>
+</dialog>
+<dialog id="bkDlg" class="sheet"><div class="f"><h3 id="bkT">어제 작업을 백업할까요?</h3><p id="bkMsg"></p>
+  <div class="acts"><button type="button" class="btn ghost" id="bkLater" style="flex:1">나중에</button><button type="button" class="btn" id="bkNow" style="flex:2">지금 백업</button></div>
+  <p style="text-align:center;font-size:12px">하루에 한 번만 물어봐요</p></div></dialog>
+<dialog id="rsDlg"><div class="f"><h3>백업을 불러올까요?</h3><p id="rsMsg"></p>
+  <div class="acts"><button type="button" class="btn ghost" id="rsNo" style="flex:1">취소</button><button type="button" class="btn" id="rsYes" style="flex:1">불러오기</button></div></div></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+</div>
+<script id="data" type="application/json">{"sample":false,"items":[],"log":[]}</script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY = 'soup-stock-pwa-v1';
+let S = JSON.parse($('#data').textContent);
+try { const L = JSON.parse(localStorage.getItem(KEY) || 'null'); if (L && Array.isArray(L.items)) S = L; } catch (e) {}
+let editId = null, art = null, timer = null, pending = null, pendingHead = null, filter = 'all', limit = 60;
+
+const d = new Date();
+const ymd = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+const eff = i => Math.max(0, +i.stock || 0);
+const left = i => eff(i) - (+i.cnt || 0);
+const st = i => left(i) > 0 ? 'left' : left(i) < 0 ? 'over' : eff(i) === 0 ? 'none' : 'done';
+const now = () => { const x = new Date(); return `${x.getMonth()+1}/${x.getDate()} ${String(x.getHours()).padStart(2,'0')}:${String(x.getMinutes()).padStart(2,'0')}`; };
+const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); };
+const norm = v => String(v ?? '').trim().replace(/\s+/g, '').toUpperCase();
+const keyOf = i => norm(i.barcode) || [norm(i.code), norm(i.color), norm(i.size)].join('|');
+const ccs = i => [norm(i.code), norm(i.color), norm(i.size)].join('|');
+const label = i => [i.code, i.color, i.size].filter(Boolean).join(' ');
+const fmt = n => Number(n).toLocaleString('ko-KR');
+const stTxt = i => { const l = left(i), neg = (+i.stock || 0) < 0 ? ` (전산 ${i.stock})` : ''; return (st(i) === 'none' ? '재고 없음' : st(i) === 'done' ? '완료' : st(i) === 'over' ? `초과 ${-l}` : `남은 ${l} / ${i.stock}`) + neg; };
+
+function render() {
+  const q = $('#q').value.trim().toLowerCase();
+  const sum = k => S.items.reduce((a, i) => a + (+i[k] || 0), 0);
+  const tStock = sum('stock'), tCnt = sum('cnt');
+  const tNeg = -S.items.reduce((a, i) => a + Math.min(0, +i.stock || 0), 0);
+  const tLeft = Math.max(0, S.items.reduce((a, i) => a + Math.max(0, left(i)), 0) - tNeg);
+  const tOver = S.items.reduce((a, i) => a + Math.max(0, -left(i)), 0);
+  $('#sCnt').textContent = fmt(tCnt); $('#sStock').textContent = fmt(tStock); $('#sLeft').textContent = fmt(tLeft);
+  $('#sOver').textContent = fmt(tOver); $('#fOver').hidden = !tOver;
+  const pct = tStock > 0 ? Math.min(100, (tStock - tLeft) / tStock * 100) : 0;
+  $('#fPct').textContent = tStock ? `진행 ${Math.floor(pct)}%` : '';
+  const negTxt = tNeg ? ` (마이너스 ${fmt(tNeg)} 포함)` : '';
+  $('#negNote').textContent = negTxt; $('#negNote2').textContent = tNeg ? `마이너스 ${fmt(tNeg)} 포함` : '';
+  $('#noData').hidden = S.items.length > 0;
+  $('#mCnt').textContent = fmt(tCnt); $('#mStock').textContent = fmt(tStock); $('#mBar').style.width = pct + '%'; $('#mPct').textContent = tStock ? `남은 ${fmt(tLeft)}개` : '';
+  const cnt = { all: S.items.length, left: 0, done: 0, over: 0, none: 0 }; S.items.forEach(i => cnt[st(i)]++);
+  $('#cAll').textContent = fmt(cnt.all); $('#cLeft').textContent = fmt(cnt.left); $('#cDone').textContent = fmt(cnt.done); $('#cOver').textContent = fmt(cnt.over);
+  document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.f === filter));
+
+  const rows = S.items.filter(i => (filter === 'all' || st(i) === filter) &&
+    (!q || [i.barcode, i.code, i.name, i.color, i.size].join(' ').toLowerCase().includes(q)));
+  const groups = new Map();
+  for (const i of rows) { const k = i.code + '\u0001' + i.color + '\u0001' + (i.name || ''); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); }
+  const keys = [...groups.keys()].sort((a, b) => a.localeCompare(b, 'ko'));
+  const shown = keys.slice(0, limit);
+  $('#list').innerHTML = shown.map(k => {
+    const its = groups.get(k).sort((a, b) => (a.slot ?? 99) - (b.slot ?? 99) || String(a.size).localeCompare(String(b.size)));
+    const f = its[0], gs = its.reduce((a, i) => a + eff(i), 0), gc = its.reduce((a, i) => a + (+i.cnt || 0), 0);
+    return `<div class="grp"><div class="gh"><div class="c">${esc(f.name || f.code)}<span>${esc(f.name ? f.code + ' ' + f.color : f.color)}</span></div>
+      <div class="s${gc === gs && gs ? ' done' : ''}">${fmt(gc)} / ${fmt(gs)}</div></div>
+      ${its.map(i => `<div class="row" data-id="${esc(i.id)}"><button class="edit" data-act="edit"><span class="sz">${esc(i.size || '사이즈 없음')}</span><span class="st ${st(i)}">${esc(stTxt(i))}</span></button>
+        <div class="qr"><button class="qb" data-act="-" aria-label="하나 빼기">&minus;</button>
+        <input class="qn" type="number" inputmode="numeric" min="0" value="${esc(i.cnt)}" aria-label="스캔수량">
+        <button class="qb plus" data-act="+" aria-label="하나 더하기">+</button></div></div>`).join('')}</div>`;
+  }).join('');
+  $('#more').hidden = keys.length <= limit;
+  $('#more').textContent = `더 보기 (${fmt(keys.length - limit)}개 품번 남음)`;
+  $('#empty').hidden = keys.length > 0;
+  $('#emptyMsg').textContent = S.items.length ? '조건에 맞는 품목이 없습니다.' : '아래 데이터 탭에서 재고 엑셀을 불러오세요.';
+  renderHist();
+}
+
+const dkey = ts => { const x = new Date(ts); return `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`; };
+const hm = ts => { const x = new Date(ts); return `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
+function fixLog() {
+  const y = new Date().getFullYear();
+  S.log = (S.log || []).map((l, n) => {
+    if (l.ts) return l;
+    const m = /^(\d+)\/(\d+) (\d+):(\d+)/.exec(l.t || ''); const ts = m ? new Date(y, m[1] - 1, m[2], m[3], m[4]).getTime() - n : Date.now() - n;
+    return { id: 'o' + n + ts.toString(36), ts, type: 'etc', m: l.m };
+  });
+}
+function save(msg, ex) {
+  S.t = Date.now();
+  if (msg) S.log = [{ id: 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ts: Date.now(), type: 'etc', m: msg, ...(ex || {}) }, ...(S.log || [])].slice(0, 4000);
+  try { localStorage.setItem(KEY, JSON.stringify(S)); $('#sync').textContent = '저장됨'; $('#sync').className = 'pill ok'; }
+  catch (e) { $('#sync').textContent = '저장 실패'; $('#sync').className = 'pill bad'; toast('휴대폰 저장 공간이 부족해요. 백업 후 기록을 정리해 주세요'); }
+  render();
+}
+
+/* 바코드 */
+function showLast(i, msg, kind) {
+  const el = $('#last'); el.hidden = false; el.className = 'last'; void el.offsetWidth;
+  if (!i) { el.classList.add(kind || 'err'); el.innerHTML = `<i class="ph ${kind === 'busy' ? 'ph-hourglass' : 'ph-warning-circle'}"></i><div class="nm">${esc(msg)}</div><div></div>`; return; }
+  el.classList.add('hit');
+  if (kind === 'sold') { el.innerHTML = `<i class="ph-bold ph-receipt" style="color:var(--red)"></i><div><div class="t">판매 등록</div><div class="nm">${esc(i.name || i.code)} ${esc(i.color)} · ${esc(i.size)}</div></div><div class="n" style="font-size:15px">전체 ${esc(Math.max(0, +i.stock || 0))}<small>${esc(stTxt(i))}</small></div>`; return; }
+  el.innerHTML = `<i class="ph-bold ph-check-circle"></i><div><div class="t">${esc(i.barcode || '방금 센 품목')}</div><div class="nm">${esc(i.name || i.code)} ${esc(i.color)} · ${esc(i.size)}</div></div>
+    <div class="n">${esc(i.cnt)}<small>${esc(stTxt(i))}</small></div>`;
+}
+function guess(c) {
+  let cand = S.items.filter(i => i.code && c.startsWith(norm(i.code)));
+  if (!cand.length) return { pre: {} };
+  const L = Math.max(...cand.map(i => norm(i.code).length)); cand = cand.filter(i => norm(i.code).length === L);
+  const rest = c.slice(L), code = cand[0].code;
+  const byColor = cand.filter(i => i.color && rest.startsWith(norm(i.color)));
+  if (!byColor.length) return { pre: { code } };
+  const r2 = rest.slice(norm(byColor[0].color).length), color = byColor[0].color;
+  const labs = i => (i.lab || [i.size]).map(norm).filter(Boolean);
+  let hit = byColor.filter(i => labs(i).includes(r2) || labs(i).some(l => r2.replace(/^0+/, '') === l));
+  if (!hit.length) hit = byColor.filter(i => labs(i).some(l => r2.includes(l)));
+  if (hit.length === 1) return { hit: hit[0] };
+  if (byColor.length === 1 && !r2) return { hit: byColor[0] };
+  return { many: code + ' ' + color, pre: { code, color } };
+}
+/* 확인 카드: 찍은 뒤 바로 입력하지 않고 한 번 확인 */
+const cf = $('#cf'), cq = []; let C = null, mode = 'count';
+function setMode(m) { mode = m; document.body.classList.toggle('sale', m === 'sale'); document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  $('#shotTxt').textContent = m === 'sale' ? '판매 바코드 스캔' : '바코드 스캔'; $('#shotIco').className = m === 'sale' ? 'ph-bold ph-receipt' : 'ph-bold ph-barcode'; }
+$('#mode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
+function resolve(raw) {
+  const c = norm(raw); if (!c) return null;
+  const same = i => S.items.filter(x => x.code === i.code && x.color === i.color && (x.name || '') === (i.name || ''));
+  const ex = S.items.find(x => norm(x.barcode) === c);
+  if (ex) return { raw, group: same(ex), sel: ex };
+  const g = guess(c);
+  if (g.hit) return { raw, group: same(g.hit), sel: g.hit };
+  if (g.many) { const grp = S.items.filter(x => x.code === g.pre.code && x.color === g.pre.color); return { raw, group: grp, sel: null }; }
+  return { raw, group: [], sel: null, pre: g.pre };
+}
+function queueCode(raw, thumb) { const r = resolve(raw); if (!r) return; r.thumb = thumb; r.qty = 1; r.mode = mode; r.counted = null; cq.push(r); nextConfirm(); }
+function nextConfirm() { if (cf.open || dlg.open) return; const r = cq.shift(); if (r) { C = r; drawConfirm(); cf.showModal(); } }
+function drawConfirm() {
+  const r = C, f = r.sel || r.group[0];
+  $('#cfThumb').innerHTML = r.thumb ? `<img src="${esc(r.thumb)}" alt="찍은 사진">` : '<i class="ph ph-barcode"></i>';
+  $('#cfCode').textContent = `인식된 바코드 ${r.raw}` + (cq.length ? `  (대기 ${cq.length}개)` : '');
+  if (!r.group.length) {
+    $('#cfName').textContent = '목록에 없는 바코드';
+    $('#cfBody').innerHTML = '<p>엑셀 목록에서 이 바코드를 찾지 못했어요. 어느 품목인지 연결하면 다음부터 바로 찾아요.</p>';
+    $('#cfActs').innerHTML = '<button type="button" class="btn ghost" data-c="cancel">취소</button><button type="button" class="btn" data-c="link" style="margin-left:auto">품목에 연결</button>';
+    return;
+  }
+  $('#cfName').textContent = `${f.name || f.code} 컬러 ${f.color}`;
+  const chips = r.group.slice().sort((a, b) => (a.slot ?? 99) - (b.slot ?? 99)).map(i =>
+    `<button type="button" class="chip${r.sel === i ? ' on' : ''}" data-id="${esc(i.id)}"><b>${esc(i.size || '-')}</b><small>${esc(i.cnt)} / ${esc(Math.max(0, +i.stock || 0))}</small></button>`).join('');
+  if (r.mode === 'sale') { drawSale(r); return; }
+  let pv = '<div class="pv"><span class="t" style="color:var(--mut)">사이즈를 골라 주세요</span></div>';
+  if (r.sel) {
+    const nc = (+r.sel.cnt || 0) + r.qty, stk = eff(r.sel), over = nc > stk, lb = stk - (+r.sel.cnt || 0), la = stk - nc;
+    const msg = la === 0 ? ' · 입력하면 이 사이즈 완료' : la < 0 ? ` · 입력하면 ${-la}개 초과` : '';
+    pv = `<div class="pv"><span><span class="t${over ? ' over' : ''}" style="display:block">스캔 ${esc(r.sel.cnt)} → <b>${nc}</b> / 전체 ${stk}</span>
+      <span class="sub${la === 0 ? ' fin' : la < 0 ? ' bad' : ''}">남은 ${Math.max(0, lb)} → ${Math.max(0, la)}${msg}</span></span>
+      <span class="stp"><button type="button" data-c="dec" aria-label="수량 빼기">&minus;</button><span>${r.qty}</span><button type="button" data-c="inc" aria-label="수량 더하기">+</button></span></div>
+      ${over ? `<div class="warn">전체재고보다 ${nc - stk}개 많아져요. 맞는지 확인해 주세요.</div>` : ''}`;
+  }
+  const gs = r.group.reduce((a, i) => a + eff(i), 0), gc = r.group.reduce((a, i) => a + (+i.cnt || 0), 0);
+  pv += `<div class="gsum"><span>이 품번·컬러 합계</span><span>스캔 ${fmt(gc)}${r.sel ? ' → ' + fmt(gc + r.qty) : ''} / 전체 ${fmt(gs)}</span></div>`;
+  $('#cfBody').innerHTML = `<div class="k" style="font-size:13px;color:var(--mut);margin-bottom:6px">사이즈</div><div class="chips">${chips}</div><div style="margin-top:12px;display:grid;gap:8px">${pv}</div>`;
+  $('#cfActs').innerHTML = `<button type="button" class="btn ghost" data-c="cancel" style="flex:1">취소</button><button type="button" class="btn" data-c="ok" style="flex:2"${r.sel ? '' : ' aria-disabled="true"'}>${r.sel ? '+' + r.qty + ' 입력' : '사이즈 선택'}</button>`;
+  setTimeout(() => { const b = r.sel && $('#cfActs [data-c="ok"]'); (b || $('#cfBox')).focus(); }, 0);
+}
+function drawSale(r) {
+  $('#cfCode').textContent = `판매 · ${r.raw}` + (cq.length ? `  (대기 ${cq.length}개)` : '');
+  const chips = r.group.slice().sort((a, b) => (a.slot ?? 99) - (b.slot ?? 99)).map(i =>
+    `<button type="button" class="chip${r.sel === i ? ' on' : ''}" data-id="${esc(i.id)}"><b>${esc(i.size || '-')}</b><small>전산 ${esc(+i.stock || 0)}</small></button>`).join('');
+  let body = '<div class="pv"><span class="t" style="color:var(--mut)">팔린 사이즈를 골라 주세요</span></div>';
+  if (r.sel) {
+    const st0 = +r.sel.stock || 0, q = r.qty;
+    body = `<div class="pv"><span><span class="t" style="display:block">전산 ${st0} → <b>${st0 - q}</b></span><span class="sub">실사 수량 ${esc(+r.sel.cnt || 0)}개는 그대로</span></span>
+      <span class="stp"><button type="button" data-c="dec" aria-label="수량 빼기">&minus;</button><span>${q}</span><button type="button" data-c="inc" aria-label="수량 더하기">+</button></span></div>
+      ${st0 - q < 0 ? '<div class="warn">전산 수량보다 많이 팔렸어요. 확인해 주세요.</div>' : ''}`;
+  }
+  $('#cfBody').innerHTML = `<div class="k" style="font-size:13px;color:var(--mut);margin-bottom:6px">사이즈</div><div class="chips">${chips}</div><div style="margin-top:12px;display:grid;gap:10px">${body}</div>`;
+  $('#cfActs').innerHTML = `<button type="button" class="btn ghost" data-c="cancel" style="flex:1">취소</button><button type="button" class="btn sale" data-c="sell" style="flex:2">${r.sel ? '판매 ' + r.qty + '개 등록' : '사이즈 선택'}</button>`;
+  setTimeout(() => { const b = r.sel && $('#cfActs [data-c="sell"]'); (b || $('#cfBox')).focus(); }, 0);
+}
+cf.addEventListener('click', e => {
+  const chip = e.target.closest('.chip');
+  if (chip) { C.sel = item(chip.dataset.id); C.counted = null; drawConfirm(); return; }
+  const b = e.target.closest('[data-c]'); if (!b) return;
+  const a = b.dataset.c;
+  if (a === 'sell') {
+    if (!C.sel) { toast('사이즈를 먼저 골라 주세요'); return; }
+    const i = C.sel, q = C.qty;
+    i.stock = (+i.stock || 0) - q; i.sold = (+i.sold || 0) + q;
+    if (!i.barcode && !S.items.some(x => norm(x.barcode) === norm(C.raw))) i.barcode = C.raw;
+    save(`판매 ${label(i)} ${q}개`, { type: 'sale', itemId: i.id, qty: q, d: `전산 ${i.stock + q} → ${i.stock}` });
+    showLast(i, null, 'sold');
+    try { navigator.vibrate && navigator.vibrate([40, 40, 40]); } catch (x) {}
+    cf.close(); return;
+  }
+  if (a === 'inc') { C.qty++; drawConfirm(); }
+  else if (a === 'dec') { C.qty = Math.max(1, C.qty - 1); drawConfirm(); }
+  else if (a === 'cancel') { showLast(null, `취소했어요 (${C.raw})`); cf.close(); }
+  else if (a === 'link') { const r = C; cf.close(); openDlg(null, { barcode: r.raw, cnt: r.mode === 'sale' ? 0 : 1, ...r.pre }); }
+  else if (a === 'ok') {
+    if (!C.sel) { toast('사이즈를 먼저 골라 주세요'); return; }
+    const i = C.sel; i.cnt = (+i.cnt || 0) + C.qty;
+    if (!i.barcode && !S.items.some(x => norm(x.barcode) === norm(C.raw))) i.barcode = C.raw;
+    save(`스캔 ${label(i)} +${C.qty}`, { type: 'scan', itemId: i.id, qty: C.qty, d: `${i.cnt - C.qty} → ${i.cnt}` });
+    showLast(i);
+    try { navigator.vibrate && navigator.vibrate(60); } catch (x) {}
+    cf.close();
+    const row = document.querySelector(`.row[data-id="${CSS.escape(i.id)}"]`); if (row) row.classList.add('flash');
+  }
+});
+cf.addEventListener('close', () => { if (C && C.thumb) try { URL.revokeObjectURL(C.thumb); } catch (x) {} C = null; setTimeout(nextConfirm, 50); });
+const needZ = async () => { if (!window.ZXing) await loadScript('./vendor/zxing.min.js'); };
+const loadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+async function decode(file) {
+  const bmp = await createImageBitmap(file);
+  if ('BarcodeDetector' in window) {
+    try { const r = await new BarcodeDetector().detect(bmp); if (r.length) return r.map(x => x.rawValue); } catch (e) {}
+  }
+  await needZ();
+  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas'); cv.width = bmp.width * scale; cv.height = bmp.height * scale;
+  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  const hints = new Map(); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+  const reader = new ZXing.BrowserMultiFormatReader(hints);
+  const img = new Image(); img.src = cv.toDataURL('image/jpeg', .92); await img.decode();
+  try { return [(await reader.decodeFromImageElement(img)).getText()]; } catch (e) { return []; }
+}
+$('#cam').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  showLast(null, '바코드를 읽는 중입니다', 'busy');
+  try {
+    const codes = await decode(f);
+    if (!codes.length) return showLast(null, '바코드를 못 읽었어요. 가까이서 밝게 다시 찍어 주세요');
+    $('#last').hidden = true;
+    codes.forEach((c, n) => queueCode(c, URL.createObjectURL(f)));
+    if (codes.length > 1) toast(`바코드 ${codes.length}개를 읽었어요. 하나씩 확인해 주세요`);
+  } catch (x) { showLast(null, '사진을 읽을 수 없어요. 키보드 버튼으로 번호를 입력해 주세요'); }
+});
+$('#kbBtn').addEventListener('click', () => { $('#mForm').classList.toggle('on'); if ($('#mForm').classList.contains('on')) $('#mCode').focus(); });
+$('#mForm').addEventListener('submit', e => { e.preventDefault(); const v = $('#mCode').value; $('#mCode').value = ''; queueCode(v); });
+
+/* 목록 */
+const item = id => S.items.find(i => i.id === id);
+function setCnt(i, v, why) {
+  v = Math.max(0, Math.round(+v || 0)); if (v === +i.cnt) return render();
+  const old = +i.cnt || 0; i.cnt = v; save(`수량 ${why || '수정'} ${label(i)}`, { type: 'adj', itemId: i.id, qty: v - old, d: `${old} → ${v}` });
+}
+$('#list').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const i = item(b.closest('.row').dataset.id);
+  if (b.dataset.act === 'edit') return openDlg(i);
+  setCnt(i, (+i.cnt || 0) + (b.dataset.act === '+' ? 1 : -1), b.dataset.act === '+' ? '+1' : '-1');
+});
+$('#list').addEventListener('change', e => { if (e.target.classList.contains('qn')) setCnt(item(e.target.closest('.row').dataset.id), e.target.value, '직접 입력'); });
+$('#q').addEventListener('input', () => { limit = 60; render(); });
+$('#seg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f; limit = 60; render(); });
+$('#more').addEventListener('click', () => { limit += 60; render(); });
+
+const menu = { open: false, close() {} };
+function go(v) { document.body.classList.toggle('scanbg', v === 'vScan'); if (v === 'vXl' && typeof wipeMsg === 'function') { wipeMsg(); bkInfo(); } document.querySelectorAll('.view').forEach(m => m.hidden = m.id !== v); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); window.scrollTo(0, 0); }
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.v); });
+
+const dlg = $('#dlg'), frm = $('#frm'), F = ['barcode','cat','code','name','color','size','stock','cnt'];
+function openDlg(i, preset) {
+  editId = i ? i.id : null; frm.reset();
+  $('#dlgT').textContent = i ? '품목 수정' : preset ? '새 바코드 연결' : '품목 추가'; $('#delBtn').hidden = !i;
+  const src = i || preset || {}; for (const k of F) if (src[k] != null) frm.elements[k].value = src[k];
+  if (menu.open) menu.close();
+  dlg.showModal();
+}
+$('#addBtn').addEventListener('click', () => openDlg(null));
+$('#cancel').addEventListener('click', () => dlg.close());
+dlg.addEventListener('close', () => setTimeout(nextConfirm, 50));
+let delArm = false;
+$('#delBtn').addEventListener('click', () => {
+  if (!delArm) { delArm = true; $('#delBtn').textContent = '한 번 더 누르면 삭제'; setTimeout(() => { delArm = false; $('#delBtn').textContent = '삭제'; }, 3000); return; }
+  const i = item(editId); S.items = S.items.filter(x => x.id !== editId); delArm = false; $('#delBtn').textContent = '삭제';
+  dlg.close(); save(`삭제 ${label(i)}`); toast('삭제했습니다');
+});
+frm.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(frm));
+  for (const k of F) f[k] = String(f[k] ?? '').trim();
+  f.stock = Math.round(+f.stock || 0); f.cnt = Math.max(0, Math.round(+f.cnt || 0));
+  if (editId) { Object.assign(item(editId), f); save(`정보 수정 ${label(f)}`); }
+  else {
+    const ex = S.items.find(x => ccs(x) === ccs(f));
+    if (ex) { if (f.barcode) ex.barcode = f.barcode; ex.cnt = (+ex.cnt || 0) + f.cnt; save(`바코드 연결 ${label(ex)}`, f.cnt ? { type: 'scan', itemId: ex.id, qty: f.cnt, d: `${ex.cnt - f.cnt} → ${ex.cnt}` } : null); showLast(ex); }
+    else { const n = { id: 'i' + Date.now().toString(36), ...f }; S.items.push(n); save(`추가 ${label(f)}`); showLast(n); }
+  }
+  dlg.close(); toast('저장했습니다');
+});
+
+/* 엑셀 */
+const XLSX_URL = './vendor/xlsx.full.min.js';
+const needX = async () => { if (!window.XLSX) await loadScript(XLSX_URL); };
+const ALIAS = {
+  barcode: ['바코드','barcode','ean','jan','상품바코드','바코드번호'],
+  code: ['품번','상품코드','품목코드','스타일','style','스타일번호','코드','모델'],
+  name: ['상품명','품명','상품','품목명','이름','제품명'],
+  color: ['컬러','색상','칼라','color','색'],
+  size: ['사이즈','size','규격','치수'],
+  stock: ['전체재고','재고','재고수량','현재고','수량','qty','전산재고','재고량','장부재고'],
+  cnt: ['스캔수량','실사','실사수량'],
+  cat: ['분류','카테고리','구분','복종','아이템']
+};
+/* 우리 매장에서 쓰는 사이즈 표기 */
+const STORE_SIZES = ['FFF', '44', '55', '66', '77', '67'];
+function parseMatrix(all) {
+  let r0 = -1, c0 = 0;
+  for (let r = 0; r < Math.min(20, all.length) && r0 < 0; r++) { const j = (all[r] || []).findIndex(v => String(v ?? '').replace(/\s/g, '') === '품번'); if (j >= 0) { r0 = r; c0 = j; } }
+  if (r0 < 0) return null;
+  if (c0) all = all.map(r => (r || []).slice(c0));
+  const hdr = all[r0].map(v => String(v ?? '').trim());
+  let end = hdr.findIndex((h, j) => j > 1 && h.replace(/\s/g, '') === '합계'); if (end < 0) end = hdr.length;
+  if (end < 3) return null;
+  let ds = r0 + 1; while (ds < all.length && !String(all[ds][0] ?? '').trim()) ds++;
+  const head = all.slice(r0, ds).map(r => Array.from({ length: end + 1 }, (_, j) => String(r[j] ?? '').trim()));
+  const slots = [];
+  for (let j = 2; j < end; j++) {
+    const col = head.map(r => r[j]).filter(Boolean), al = col.find(v => /[a-z]/i.test(v));
+    const shop = col.find(v => STORE_SIZES.includes(v.toUpperCase()));
+    const main = al || col[0] || String(j - 1), alt = al ? col[0] : (head[2] && head[2][j]) || '';
+    slots.push({ j, lab: col, name: shop || (alt && alt !== main ? `${main}(${alt})` : main) });
+  }
+  const items = []; let lines = 0, total = 0;
+  for (const r of all.slice(ds)) {
+    const code = String(r[0] ?? '').trim(), color = String(r[1] ?? '').trim(); if (!code) continue; lines++;
+    slots.forEach((sl, k) => { const v = +String(r[sl.j] ?? '').replace(/,/g, '') || 0;
+      if (v !== 0) { total += v; const ex = items.find(i => i.code === code && i.color === color && i.slot === k);
+        if (ex) ex.stock += v; else items.push({ id: 'm' + Date.now().toString(36) + items.length, cat: '', barcode: '', name: '', code, color, size: sl.name, slot: k, lab: sl.lab, stock: v, cnt: 0 }); } });
+  }
+  return items.length ? { items, head, lines, total } : null;
+}
+const hkey = h => String(h ?? '').replace(/\s|\(.*?\)/g, '').toLowerCase();
+function mapHeader(row) {
+  const m = {};
+  for (const [k, names] of Object.entries(ALIAS)) {
+    const j = row.findIndex(h => names.includes(hkey(h)));
+    if (j >= 0 && !Object.values(m).includes(j)) m[k] = j;
+  }
+  return m;
+}
+function askImport(msg) {
+  $('#impMsg').textContent = msg;
+  $('#impMerge').hidden = S.sample || !S.items.length;
+  if (menu.open) menu.close();
+  $('#imp').showModal();
+}
+$('#file').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    await needX();
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+    let rows = [], m = {}, mx = null;
+    for (const sn of wb.SheetNames) {
+      mx = parseMatrix(XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', raw: false }));
+      if (mx) break;
+    }
+    if (mx) {
+      pending = mx.items; pendingHead = mx.head;
+      const have = new Set(S.items.map(ccs)); const match = mx.items.filter(i => have.has(ccs(i))).length;
+      return askImport(`재고 양식으로 읽었어요. 품번과 컬러 ${fmt(mx.lines)}줄, 사이즈별 ${fmt(mx.items.length)}개 품목, 전체재고 ${fmt(mx.total)}개입니다. 지금 목록과 같은 품목은 ${fmt(match)}개입니다.`);
+    }
+    for (const sn of wb.SheetNames) {
+      const all = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', raw: false });
+      for (let r = 0; r < Math.min(15, all.length); r++) {
+        const mm = mapHeader(all[r]);
+        if ((mm.barcode != null || mm.code != null || mm.name != null) && Object.keys(mm).length >= 2) { m = mm; rows = all.slice(r + 1); break; }
+      }
+      if (rows.length) break;
+    }
+    if (!rows.length) return toast('양식을 읽지 못했어요. 첫 줄에 품번 칸이 있는지 확인해 주세요');
+    const get = (r, k) => m[k] != null ? String(r[m[k]] ?? '').trim() : '';
+    const items = rows.map((r, n) => ({ id: 'x' + Date.now().toString(36) + n, cat: get(r,'cat'), barcode: get(r,'barcode'), code: get(r,'code'), name: get(r,'name'),
+      color: get(r,'color'), size: get(r,'size'), stock: Math.round(+get(r,'stock').replace(/,/g, '') || 0), cnt: Math.max(0, +get(r,'cnt').replace(/,/g, '') || 0) }))
+      .filter(i => i.barcode || i.code || i.name);
+    const have = new Map(S.items.map(i => [keyOf(i), i]));
+    const match = items.filter(i => have.has(keyOf(i))).length;
+    pending = items; pendingHead = null;
+    askImport(`${fmt(items.length)}개 행을 읽었어요. 지금 목록과 같은 품목 ${fmt(match)}개, 새 품목 ${fmt(items.length - match)}개입니다.` + (m.stock == null ? ' 수량 열이 없어 전체재고는 0으로 들어갑니다.' : ''));
+  } catch (x) { toast('파일을 읽지 못했어요'); }
+});
+$('#impCancel').addEventListener('click', () => { pending = null; $('#imp').close(); });
+$('#impReplace').addEventListener('click', () => {
+  S.items = pending.map(i => ({ ...i, cnt: i.cnt || 0 })); S.sample = false; S.head = pendingHead; $('#imp').close();
+  save(`엑셀 전체 바꾸기 ${S.items.length}개 품목`); toast(`${fmt(S.items.length)}개 품목을 불러왔습니다`); pending = null;
+});
+$('#impMerge').addEventListener('click', () => {
+  const kf = pendingHead ? ccs : keyOf; if (pendingHead) S.head = pendingHead;
+  const have = new Map(S.items.map(i => [kf(i), i])); let up = 0, add = 0;
+  for (const n of pending) {
+    const o = have.get(kf(n));
+    if (o) { for (const k of ['cat','barcode','code','name','color','size','slot','lab']) if (n[k] != null && n[k] !== '') o[k] = n[k]; o.stock = n.stock; up++; }
+    else { S.items.push(n); add++; }
+  }
+  if (pendingHead) { const nk = new Set(pending.map(ccs)); S.items.forEach(i => { if (!nk.has(ccs(i))) i.stock = 0; }); }
+  $('#imp').close(); save(`엑셀 합치기: 갱신 ${up}, 추가 ${add}`); toast(`전체재고 ${up}개 갱신, ${add}개 추가`); pending = null;
+});
+
+const HEAD = ['바코드','품번','컬러','사이즈','상품명','전체재고','스캔수량','남은재고','판매'];
+const table = () => {
+  const rows = [...S.items].sort((a, b) => (a.code + a.color).localeCompare(b.code + b.color) || (a.slot ?? 0) - (b.slot ?? 0))
+    .map(i => [i.barcode, i.code, i.color, i.size, i.name, +i.stock || 0, +i.cnt || 0, left(i), +i.sold || 0]);
+  const tot = rows.reduce((a, r) => [a[0] + r[5], a[1] + r[6], a[2] + r[7], a[3] + r[8]], [0, 0, 0, 0]);
+  return [HEAD, ...rows, ['합계', '', '', '', '', ...tot]];
+};
+function matrixSheet(fn) {
+  const H = S.head, n = H[0].length - 1, ns = n - 2, ord = [], grp = new Map();
+  for (const i of S.items) { const k = i.code + '\u0001' + i.color; if (!grp.has(k)) { grp.set(k, Array(ns).fill(0)); ord.push([i.code, i.color, k]); }
+    if (i.slot != null && i.slot < ns) grp.get(k)[i.slot] += fn(i); }
+  ord.sort((a, b) => (a[0] + a[1]).localeCompare(b[0] + b[1]));
+  const body = ord.map(([c, col, k]) => { const v = grp.get(k); return [c, col, ...v, v.reduce((a, b) => a + b, 0)]; });
+  const tot = Array(ns + 1).fill(0); body.forEach(r => r.slice(2).forEach((v, j) => tot[j] += v));
+  const aoa = [...H.map(r => r.slice()), ...body, ['', '', ...tot]];
+  const ws = XLSX.utils.aoa_to_sheet(aoa), hr = H.length, last = aoa.length - 1;
+  ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: hr - 1, c: 1 } }, { s: { r: 0, c: n }, e: { r: hr - 1, c: n } }, { s: { r: last, c: 0 }, e: { r: last, c: 1 } }];
+  ws['!cols'] = [{ wch: 12 }, { wch: 6 }, ...Array(ns).fill({ wch: 7 }), { wch: 8 }];
+  return ws;
+}
+function dlFile(name, blob) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+$('#dl').addEventListener('click', async () => {
+  try {
+    await needX();
+    const wb = XLSX.utils.book_new();
+    if (S.head) for (const [nm, fn] of [['남은재고', left], ['스캔수량', i => +i.cnt || 0], ['전체재고', i => +i.stock || 0], ['판매', i => +i.sold || 0]]) XLSX.utils.book_append_sheet(wb, matrixSheet(fn), nm);
+    const ws = XLSX.utils.aoa_to_sheet(table());
+    ws['!cols'] = [16, 12, 6, 10, 16, 9, 9, 9, 7].map(w => ({ wch: w }));
+    XLSX.utils.book_append_sheet(wb, ws, S.head ? '목록' : '재고현황');
+    const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    dlFile(`SOUP_속초점_재고_${ymd}.xlsx`, new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    save('엑셀로 내보내기');
+  } catch (x) { toast('파일 저장이 안 되면 표 복사를 써 주세요'); }
+});
+$('#copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(table().map(r => r.join('\t')).join('\n')); toast('복사했습니다. 엑셀에 붙여넣으세요'); } catch (e) { toast('복사가 막혀 있어요'); }
+});
+let rsArm = false;
+$('#reset').addEventListener('click', () => {
+  const b = $('#reset');
+  if (!rsArm) { rsArm = true; b.lastChild.textContent = '한 번 더 누르면 0으로'; setTimeout(() => { rsArm = false; b.lastChild.textContent = '스캔수량 0으로'; }, 3000); return; }
+  rsArm = false; b.lastChild.textContent = '스캔수량 0으로';
+  S.items.forEach(i => i.cnt = 0); save('스캔수량 전체 0으로'); toast('스캔수량을 모두 0으로 했습니다');
+});
+
+/* 기록 탭 */
+let hMon = new Date(d.getFullYear(), d.getMonth(), 1), hDay = dkey(Date.now()), hAll = false, hF = 'all', delId = null;
+const kind = l => l.type === 'scan' || l.type === 'adj' ? 'scan' : l.type === 'sale' ? 'sale' : 'etc';
+function renderHist() {
+  if (!$('#cal')) return;
+  const byDay = {}; for (const l of S.log || []) { const k = dkey(l.ts); byDay[k] = (byDay[k] || 0) + 1; }
+  $('#hMonth').textContent = `${hMon.getFullYear()}년 ${hMon.getMonth() + 1}월`;
+  const first = hMon.getDay(), days = new Date(hMon.getFullYear(), hMon.getMonth() + 1, 0).getDate(), tk = dkey(Date.now());
+  let h = ['일','월','화','수','목','금','토'].map(w => `<div class="w">${w}</div>`).join('');
+  for (let i = 0; i < first; i++) h += '<button class="x" tabindex="-1" aria-hidden="true"></button>';
+  for (let dd = 1; dd <= days; dd++) { const k = `${hMon.getFullYear()}-${hMon.getMonth() + 1}-${dd}`;
+    h += `<button type="button" data-k="${k}" class="${k === hDay ? 'on' : ''}${k === tk ? ' today' : ''}">${dd}<small>${byDay[k] ? fmt(byDay[k]) : ''}</small></button>`; }
+  $('#cal').innerHTML = h;
+  const [yy, mm, dd] = hDay.split('-').map(Number), wd = '일월화수목금토'[new Date(yy, mm - 1, dd).getDay()];
+  const dayLog = (S.log || []).filter(l => dkey(l.ts) === hDay);
+  const nS = dayLog.filter(l => kind(l) === 'scan').reduce((a, l) => a + (l.type === 'scan' ? l.qty : 0), 0), nP = dayLog.filter(l => l.type === 'sale').reduce((a, l) => a + l.qty, 0);
+  $('#hDayT').textContent = `${mm}월 ${dd}일 (${wd})${hAll ? ' 전체' : ''}`;
+  $('#hDayC').textContent = dayLog.length ? `스캔 ${fmt(nS)} · 판매 ${fmt(nP)} · ${fmt(dayLog.length)}건` : '';
+  $('#calWrap').hidden = hAll; $('#hBack').hidden = !hAll; $('#hChips').hidden = !hAll;
+  document.querySelectorAll('#hChips button').forEach(b => b.classList.toggle('on', b.dataset.f === hF));
+  let rows = hAll ? dayLog.filter(l => hF === 'all' || kind(l) === hF) : dayLog.slice(0, 5);
+  $('#hList').innerHTML = rows.map(l => { const k = kind(l), can = l.type === 'scan' || l.type === 'sale' || l.type === 'adj';
+    return `<li><span class="ic ${l.type === 'adj' ? 'adj' : k}">${k === 'sale' ? '판' : k === 'scan' ? '+' : '·'}</span><span class="m">${esc(l.m)}<small>${esc(l.d ? l.d + ' · ' : '')}${hm(l.ts)}</small></span>${can ? `<button type="button" class="del" data-id="${esc(l.id)}">삭제</button>` : '<span></span>'}</li>`; }).join('')
+    || '<li class="empty">이 날은 기록이 없어요.</li>';
+  $('#hAll').hidden = hAll || dayLog.length <= 5; $('#hAll').textContent = `전체보기 (${fmt(dayLog.length)}건)`;
+}
+$('#cal').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) { hDay = b.dataset.k; renderHist(); } });
+$('#hPrev').addEventListener('click', () => { hMon = new Date(hMon.getFullYear(), hMon.getMonth() - 1, 1); renderHist(); });
+$('#hNext').addEventListener('click', () => { hMon = new Date(hMon.getFullYear(), hMon.getMonth() + 1, 1); renderHist(); });
+$('#hAll').addEventListener('click', () => { hAll = true; hF = 'all'; renderHist(); window.scrollTo(0, 0); });
+$('#hBack').addEventListener('click', () => { hAll = false; renderHist(); });
+$('#hChips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { hF = b.dataset.f; renderHist(); } });
+$('#hList').addEventListener('click', e => {
+  const b = e.target.closest('.del'); if (!b) return;
+  const l = S.log.find(x => x.id === b.dataset.id); if (!l) return; delId = l.id;
+  const i = item(l.itemId);
+  let eff = '품목을 찾을 수 없어 기록만 지워져요.';
+  if (i) { if (l.type === 'sale') eff = `삭제하면 전산 수량이 ${+i.stock || 0} → ${(+i.stock || 0) + l.qty}로 돌아가요.`;
+    else { const nc = Math.max(0, (+i.cnt || 0) - l.qty); eff = `삭제하면 스캔수량이 ${+i.cnt || 0} → ${nc}로 돌아가요.`; } }
+  $('#delMsg').textContent = `${l.m} (${hm(l.ts)}). ${eff}`;
+  $('#delDlg').showModal();
+});
+$('#delNo').addEventListener('click', () => $('#delDlg').close());
+$('#delYes').addEventListener('click', () => {
+  const l = S.log.find(x => x.id === delId); $('#delDlg').close(); if (!l) return;
+  const i = item(l.itemId);
+  if (i) { if (l.type === 'sale') { i.stock = (+i.stock || 0) + l.qty; i.sold = Math.max(0, (+i.sold || 0) - l.qty); } else i.cnt = Math.max(0, (+i.cnt || 0) - l.qty); }
+  S.log = S.log.filter(x => x.id !== delId); delId = null;
+  save(); toast('기록을 삭제했어요');
+});
+/* DB 전체 초기화 */
+function wipeState() { const ok = $('#wipeIn').value.trim() === '초기화'; $('#wipeBtn').setAttribute('aria-disabled', ok ? 'false' : 'true'); return ok; }
+function wipeMsg() { const n = S.items.length; $('#wipeMsg').textContent = n ? `품목 ${fmt(n)}개와 스캔, 판매, 기록이 모두 지워져요. 되돌릴 수 없으니 먼저 백업 저장을 해 두세요.` : '지금은 지울 품목이 없어요.'; }
+$('#wipeIn').addEventListener('input', wipeState);
+$('#wipeBtn').addEventListener('click', () => {
+  if (!wipeState()) { toast('확인 칸에 초기화 라고 입력해 주세요'); $('#wipeIn').focus(); return; }
+  const n = S.items.length;
+  S.items = []; S.head = null; S.sample = false; S.log = [];
+  $('#wipeIn').value = ''; wipeState(); $('#last').hidden = true; $('#q').value = '';
+  save(`DB 전체 초기화 (품목 ${n}개 삭제)`); wipeMsg(); toast('DB를 모두 지웠어요. 새 엑셀을 불러오세요');
+});
+fixLog();
+document.body.classList.add('scanbg');
+/* 실시간 스캔 */
+const live = $('#live'), vid = $('#vid');
+let stream = null, liveT = null, det = null, zr = null, lastCode = '', lastAt = 0, livePaused = false;
+const cvs = document.createElement('canvas');
+function liveModeTxt() { $('#liveMode').innerHTML = mode === 'sale' ? '<span class="sale">판매 모드</span>' : '<span>실사 모드</span>'; }
+async function openLive() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('이 브라우저는 카메라를 바로 쓸 수 없어요. 사진 찍기를 써 주세요'); return; }
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); }
+  catch (e) { toast('카메라를 열 수 없어요. 카메라 권한을 허용하거나 사진 찍기를 써 주세요'); return; }
+  vid.srcObject = stream; liveModeTxt(); live.showModal(); livePaused = false; lastCode = '';
+  try { await vid.play(); } catch (e) {}
+  det = null;
+  if ('BarcodeDetector' in window) { try { det = new BarcodeDetector(); } catch (e) { det = null; } }
+  if (!det) { try { await needZ(); const h = new Map(); h.set(ZXing.DecodeHintType.TRY_HARDER, true); zr = new ZXing.MultiFormatReader(); zr.setHints(h); } catch (e) { zr = null; } }
+  tick();
+}
+async function tick() {
+  if (!live.open) return;
+  if (!livePaused && vid.readyState >= 2 && vid.videoWidth) {
+    try {
+      if (det) { const r = await det.detect(vid); if (r.length) onLive(r[0].rawValue); }
+      else if (zr) {
+        const w = Math.min(1280, vid.videoWidth), h = Math.round(vid.videoHeight * w / vid.videoWidth);
+        cvs.width = w; cvs.height = h; cvs.getContext('2d', { willReadFrequently: true }).drawImage(vid, 0, 0, w, h);
+        try { const res = zr.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cvs)))); if (res) onLive(res.getText()); } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  liveT = setTimeout(tick, det ? 180 : 260);
+}
+function onLive(code) {
+  const now = Date.now(); if (code === lastCode && now - lastAt < 2500) return;
+  lastCode = code; lastAt = now; livePaused = true;
+  try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
+  queueCode(code);
+  if (!cf.open && !dlg.open) livePaused = false;
+}
+function resumeLive() { if (live.open && !cq.length && !cf.open && !dlg.open) setTimeout(() => { livePaused = false; lastAt = Date.now(); }, 500); }
+function closeLive() { clearTimeout(liveT); if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; vid.srcObject = null; if (live.open) live.close(); }
+$('#shotBtn').addEventListener('click', openLive);
+$('#liveClose').addEventListener('click', closeLive);
+live.addEventListener('cancel', e => { e.preventDefault(); closeLive(); });
+cf.addEventListener('close', resumeLive);
+dlg.addEventListener('close', resumeLive);
+
+/* 백업 */
+const tk = () => dkey(Date.now());
+function unbacked() { const lb = S.lastBackup || 0; return (S.log || []).filter(l => l.ts > lb && !/^백업/.test(l.m || '')); }
+function bkInfo() {
+  const n = unbacked().length;
+  $('#bkInfo').textContent = (S.lastBackup ? `마지막 백업 ${new Date(S.lastBackup).getMonth() + 1}월 ${new Date(S.lastBackup).getDate()}일 ${hm(S.lastBackup)}` : '아직 백업한 적이 없어요')
+    + (n ? ` · 백업 뒤 작업 ${fmt(n)}건` : '') + '. 데이터는 이 휴대폰에만 저장되니 하루에 한 번 백업해 두세요.';
+}
+function doBackup() {
+  save('백업 저장');
+  S.lastBackup = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  const x = new Date(), stamp = `${x.getFullYear()}${String(x.getMonth() + 1).padStart(2, '0')}${String(x.getDate()).padStart(2, '0')}_${String(x.getHours()).padStart(2, '0')}${String(x.getMinutes()).padStart(2, '0')}`;
+  dlFile(`SOUP_재고_백업_${stamp}.json`, new Blob([JSON.stringify({ app: 'soup-stock', v: 1, savedAt: S.lastBackup, data: S })], { type: 'application/json' }));
+  bkInfo(); toast('백업 파일을 다운로드 폴더에 저장했어요');
+}
+$('#bkSave').addEventListener('click', doBackup);
+let rsData = null;
+$('#bkFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const o = JSON.parse(await f.text()), d0 = o && o.data;
+    if (!d0 || !Array.isArray(d0.items)) throw 0;
+    rsData = d0;
+    const sc = d0.items.reduce((a, i) => a + (+i.cnt || 0), 0);
+    $('#rsMsg').textContent = `${o.savedAt ? new Date(o.savedAt).toLocaleString('ko-KR') : ''} 백업이에요. 품목 ${fmt(d0.items.length)}개, 스캔 ${fmt(sc)}개, 기록 ${fmt((d0.log || []).length)}건. 지금 휴대폰의 데이터는 이 백업으로 바뀌어요.`;
+    $('#rsDlg').showModal();
+  } catch (x) { toast('백업 파일을 읽지 못했어요'); }
+});
+$('#rsNo').addEventListener('click', () => { rsData = null; $('#rsDlg').close(); });
+$('#rsYes').addEventListener('click', () => { if (!rsData) return; S = rsData; rsData = null; $('#rsDlg').close(); save('백업 불러오기'); bkInfo(); wipeMsg(); toast('백업을 불러왔어요'); });
+function askBackup() {
+  const ub = unbacked(); if (!ub.length || !S.items.length) return;
+  const old = ub.filter(l => dkey(l.ts) !== tk()); if (!old.length || S.askDay === tk()) return;
+  const sc = old.filter(l => l.type === 'scan').reduce((a, l) => a + (l.qty || 0), 0), sl = old.filter(l => l.type === 'sale').reduce((a, l) => a + (l.qty || 0), 0);
+  const days = [...new Set(old.map(l => dkey(l.ts)))].sort();
+  const dl = k => { const [y, m, dd] = k.split('-'); return `${m}월 ${dd}일`; };
+  $('#bkT').textContent = days.length === 1 ? `${dl(days[0])} 작업을 백업할까요?` : '지난 작업을 백업할까요?';
+  $('#bkMsg').textContent = `${days.length === 1 ? dl(days[0]) : dl(days[0]) + '~' + dl(days[days.length - 1])} 스캔 ${fmt(sc)}개, 판매 ${fmt(sl)}개, 작업 ${fmt(old.length)}건이 아직 백업 전이에요. 이 휴대폰에만 저장되어 있어요.`;
+  $('#bkDlg').showModal();
+}
+$('#bkLater').addEventListener('click', () => { S.askDay = tk(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} $('#bkDlg').close(); });
+$('#bkNow').addEventListener('click', () => { S.askDay = tk(); $('#bkDlg').close(); doBackup(); });
+
+/* 앱 설치, 오프라인 */
+let instEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; $('#instBtn').hidden = false; });
+$('#instBtn').addEventListener('click', async () => { if (!instEvt) return; instEvt.prompt(); try { await instEvt.userChoice; } catch (e) {} instEvt = null; $('#instBtn').hidden = true; });
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+
+render(); wipeMsg(); bkInfo(); $('#sync').textContent = '저장됨'; $('#sync').className = 'pill ok';
+setTimeout(askBackup, 600);
+
+}
+</script>
+</body>
+</html>
