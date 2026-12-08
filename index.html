@@ -11,9 +11,9 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/icon-192.png">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
-<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
-<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/bold/style.css">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<link rel="stylesheet" href="./vendor/fonts.css">
+<link rel="stylesheet" href="./vendor/icons.css">
 <style>
 /* VOICE: 매장 직원이 한 손으로 쓰는 차분한 실사 도구. 흰 배경 고정(사용자 요청).
    IDEA: 실사 진행표. 맨 위 진행률 한 줄, 그 아래 품번별 사이즈 줄.
@@ -72,6 +72,8 @@ dialog.live::backdrop{background:#111}
 .bk{border:1px solid #c9d6f6;background:var(--accs);border-radius:12px;padding:14px;display:grid;gap:10px;margin:6px 0}
 .bt{color:var(--acc);font-size:16px}
 .bd{margin:0;font-size:13px;color:#2f4a8a;line-height:1.5}
+.bk.snap{background:var(--card);border-color:var(--line)}.bk.snap .bt{color:var(--ink)}.bk.snap .bd{color:var(--mut)}
+.bk.snap .hl li{grid-template-columns:minmax(0,1fr) auto}
 .hh{display:flex;justify-content:space-between;align-items:center;padding:18px 0 6px}
 .hh h2{margin:0;font-size:22px;font-weight:800}
 .mnav{display:flex;align-items:center;gap:4px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -251,6 +253,11 @@ header.cap{margin:12px 0 0;padding:6px 6px 6px 8px;background:var(--card);border
         <p class="bd" id="bkInfo"></p>
         <div class="acts" style="margin:0"><button type="button" class="btn ghost" id="bkSave" style="flex:1">백업 저장</button><label class="btn ghost" style="flex:1">백업 불러오기<input type="file" id="bkFile" accept=".json,application/json" hidden></label></div>
       </div>
+      <div class="bk snap">
+        <b class="bt">직전 상태로 되돌리기</b>
+        <p class="bd">전체 바꾸기·합치기·초기화·백업 불러오기·스캔수량 0으로를 하기 직전 상태를 최근 3개까지 자동으로 보관해요.</p>
+        <ul class="hl" id="snapList"></ul>
+      </div>
       <button type="button" class="btn ghost" id="instBtn" hidden><i class="ph ph-download-simple"></i>홈 화면에 앱 설치</button>
       <button class="btn ghost" id="copy"><i class="ph ph-copy"></i>표 복사</button>
       <button class="btn ghost" id="addBtn"><i class="ph ph-plus"></i>품목 직접 추가</button>
@@ -383,6 +390,8 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 <dialog id="bkDlg" class="sheet"><div class="f"><h3 id="bkT">어제 작업을 백업할까요?</h3><p id="bkMsg"></p>
   <div class="acts"><button type="button" class="btn ghost" id="bkLater" style="flex:1">나중에</button><button type="button" class="btn" id="bkNow" style="flex:2">지금 백업</button></div>
   <p style="text-align:center;font-size:12px">하루에 한 번만 물어봐요</p></div></dialog>
+<dialog id="snDlg"><div class="f"><h3>이 상태로 되돌릴까요?</h3><p id="snMsg"></p>
+  <div class="acts"><button type="button" class="btn ghost" id="snNo" style="flex:1">취소</button><button type="button" class="btn" id="snYes" style="flex:1">되돌리기</button></div></div></dialog>
 <dialog id="rsDlg"><div class="f"><h3>백업을 불러올까요?</h3><p id="rsMsg"></p>
   <div class="acts"><button type="button" class="btn ghost" id="rsNo" style="flex:1">취소</button><button type="button" class="btn" id="rsYes" style="flex:1">불러오기</button></div></div></dialog>
 <div class="toast" id="toast" role="status"></div>
@@ -394,7 +403,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY = 'soup-stock-pwa-v1';
-const APP_VER = 'v7';
+const APP_VER = 'v8';
 let S = JSON.parse($('#data').textContent);
 try { const L = JSON.parse(localStorage.getItem(KEY) || 'null'); if (L && Array.isArray(L.items)) S = L; } catch (e) {}
 let editId = null, art = null, timer = null, pending = null, pendingHead = null, filter = 'all', limit = 60;
@@ -660,7 +669,7 @@ $('#seg').addEventListener('click', e => { const b = e.target.closest('button');
 $('#more').addEventListener('click', () => { limit += 60; render(); });
 
 const menu = { open: false, close() {} };
-function go(v) { document.body.classList.toggle('scanbg', v === 'vScan'); if (v === 'vXl' && typeof wipeMsg === 'function') { wipeMsg(); bkInfo(); } document.querySelectorAll('.view').forEach(m => m.hidden = m.id !== v); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); window.scrollTo(0, 0); }
+function go(v) { document.body.classList.toggle('scanbg', v === 'vScan'); if (v === 'vXl' && typeof wipeMsg === 'function') { wipeMsg(); bkInfo(); drawSnaps(); } document.querySelectorAll('.view').forEach(m => m.hidden = m.id !== v); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); window.scrollTo(0, 0); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.v); });
 
 const dlg = $('#dlg'), frm = $('#frm'), F = ['barcode','cat','code','name','color','size','stock','cnt'];
@@ -779,13 +788,107 @@ function askImport(msg) {
   $('#imp').showModal();
 }
 $('#file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); });
+/* 되돌리기용 자동 보관: 큰 변경 직전 상태를 휴대폰 안에 3개까지 보관 */
+const SNAP = 'soup-snap';
+async function snapshot(why) {
+  try {
+    const c = await caches.open(SNAP), ts = Date.now();
+    await c.put(`./snap/${ts}`, new Response(JSON.stringify({ ts, why, data: S }), { headers: { 'Content-Type': 'application/json' } }));
+    const ks = (await c.keys()).sort((a, b) => b.url.localeCompare(a.url)); for (const k of ks.slice(3)) await c.delete(k);
+  } catch (e) {}
+}
+async function snapList() { try { const c = await caches.open(SNAP); const ks = await c.keys(); const out = []; for (const k of ks) { try { const o = await (await c.match(k)).json(); out.push({ key: k, ts: o.ts, why: o.why, n: (o.data.items || []).length, sc: (o.data.items || []).reduce((a, i) => a + (+i.cnt || 0), 0) }); } catch (e) {} } return out.sort((a, b) => b.ts - a.ts); } catch (e) { return []; } }
+async function drawSnaps() {
+  const L = await snapList(), el = $('#snapList');
+  el.innerHTML = L.length ? L.map(x => `<li><span class="m">${esc(x.why)}<small>${esc(new Date(x.ts).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))} · 품목 ${fmt(x.n)}개 · 실사 ${fmt(x.sc)}개</small></span><button type="button" class="del" data-k="${esc(x.key.url)}">되돌리기</button></li>`).join('')
+    : '<li class="empty">아직 보관된 상태가 없어요. 전체 바꾸기, 합치기, 초기화, 백업 불러오기를 하기 직전에 자동으로 보관돼요.</li>';
+}
+let snapKey = null;
+/* 엑셀 읽기: .xlsx 와 .csv 는 앱에 들어 있는 읽기 기능으로 직접 읽어요 (외부 프로그램의 알려진 약점을 피하려고).
+   오래된 .xls 만 SheetJS 로 읽어요. */
+const MAX_FILE = 10 * 1024 * 1024, MAX_PART = 60 * 1024 * 1024;
+async function unzip(buf) {
+  const u = new Uint8Array(buf), dv = new DataView(buf), files = {};
+  let e = -1; for (let i = u.length - 22; i >= Math.max(0, u.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('zip');
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+  if (n > 5000) throw new Error('zip');
+  for (let k = 0; k < n; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('zip');
+    const meth = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), usz = dv.getUint32(p + 24, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u.subarray(p + 46, p + 46 + nl));
+    files[name] = { meth, csz, usz, off }; p += 46 + nl + xl + cl;
+  }
+  return { files, async read(name) {
+    const f = files[name]; if (!f) return null;
+    if (f.usz > MAX_PART) throw new Error('big');
+    const lo = f.off, st = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = u.subarray(st, st + f.csz);
+    if (f.meth === 0) return new TextDecoder().decode(raw);
+    if (f.meth !== 8) throw new Error('zip');
+    const rd = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), parts = []; let tot = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; tot += value.length; if (tot > MAX_PART) { rd.cancel(); throw new Error('big'); } parts.push(value); }
+    return new TextDecoder().decode(await new Blob(parts).arrayBuffer());
+  } };
+}
+const xmlDoc = t => { const d = new DOMParser().parseFromString(t, 'application/xml'); if (d.getElementsByTagName('parsererror').length) throw new Error('xml'); return d; };
+const tags = (n, t) => Array.from(n.getElementsByTagNameNS('*', t));
+const colIdx = ref => { const m = /^([A-Z]+)/.exec(ref || ''); let c = 0; if (m) for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return c - 1; };
+async function readXlsx(buf) {
+  const z = await unzip(buf), wbx = await z.read('xl/workbook.xml'); if (!wbx) throw new Error('xlsx');
+  const rels = {}, rx = await z.read('xl/_rels/workbook.xml.rels');
+  if (rx) for (const r of tags(xmlDoc(rx), 'Relationship')) rels[r.getAttribute('Id')] = r.getAttribute('Target');
+  const sst = [], ssx = await z.read('xl/sharedStrings.xml');
+  if (ssx) for (const si of tags(xmlDoc(ssx), 'si')) sst.push(tags(si, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join(''));
+  const out = [];
+  for (const sh of tags(xmlDoc(wbx), 'sheet')) {
+    const rid = sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') || sh.getAttribute('r:id');
+    let tg = rels[rid] || ''; tg = tg.startsWith('/') ? tg.slice(1) : 'xl/' + tg.replace(/^\.\//, '');
+    const sx = await z.read(tg); if (!sx) continue;
+    const rows = [];
+    for (const row of tags(xmlDoc(sx), 'row')) {
+      const ri = (+row.getAttribute('r') || rows.length + 1) - 1; if (ri > 100000) break;
+      const arr = rows[ri] = rows[ri] || [];
+      for (const c of tags(row, 'c')) {
+        const ci = colIdx(c.getAttribute('r')); if (ci < 0 || ci > 200) continue;
+        const t = c.getAttribute('t'), v = tags(c, 'v')[0];
+        let val = '';
+        if (t === 's') val = sst[+(v && v.textContent)] ?? '';
+        else if (t === 'inlineStr') val = tags(c, 't').map(x => x.textContent).join('');
+        else if (v) val = v.textContent;
+        arr[ci] = String(val);
+      }
+    }
+    for (let i = 0; i < rows.length; i++) { rows[i] = rows[i] || []; for (let j = 0; j < rows[i].length; j++) if (rows[i][j] == null) rows[i][j] = ''; }
+    out.push({ name: sh.getAttribute('name') || '', rows });
+  }
+  return out;
+}
+function readCsv(buf) {
+  let t = new TextDecoder('utf-8').decode(buf);
+  if (t.includes(String.fromCharCode(0xFFFD))) { try { t = new TextDecoder('euc-kr').decode(buf); } catch (e) {} }
+  t = t.replace(/^\uFEFF/, ''); const out = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < t.length; i++) { const c = t[i];
+    if (q) { if (c === '"' && t[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === '\n') { row.push(cur); out.push(row); row = []; cur = ''; } else if (c !== '\r') cur += c; }
+  if (cur || row.length) { row.push(cur); out.push(row); }
+  return [{ name: 'csv', rows: out }];
+}
+async function readBook(f) {
+  if (f.size > MAX_FILE) throw new Error('big');
+  const buf = await f.arrayBuffer(), u = new Uint8Array(buf.slice(0, 8)), nm = (f.name || '').toLowerCase();
+  if (u[0] === 0x50 && u[1] === 0x4b) return readXlsx(buf);
+  if (u[0] === 0xD0 && u[1] === 0xCF) { await needX(); const wb = XLSX.read(buf, { type: 'array' }); return wb.SheetNames.map(n => ({ name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: false }) })); }
+  if (nm.endsWith('.csv') || nm.endsWith('.txt') || !/[\x00-\x08]/.test(new TextDecoder('latin1').decode(u))) return readCsv(buf);
+  throw new Error('type');
+}
 async function importFile(f) {
   try {
-    await needX();
-    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+    if (f.size > MAX_FILE) { toast('10MB가 넘는 파일은 열 수 없어요'); return; }
+    const book = await readBook(f);
     let rows = [], m = {}, mx = null;
-    for (const sn of wb.SheetNames) {
-      mx = parseMatrix(XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', raw: false }));
+    for (const sh of book) {
+      mx = parseMatrix(sh.rows.map(r => r.slice()));
       if (mx) break;
     }
     if (mx) {
@@ -793,8 +896,8 @@ async function importFile(f) {
       const have = new Set(S.items.map(ccs)); const match = mx.items.filter(i => have.has(ccs(i))).length;
       return askImport(`재고 양식으로 읽었어요. 품번과 컬러 ${fmt(mx.lines)}줄, 사이즈별 ${fmt(mx.items.length)}개 품목, 전체재고 ${fmt(mx.total)}개입니다. 지금 목록과 같은 품목은 ${fmt(match)}개입니다.`);
     }
-    for (const sn of wb.SheetNames) {
-      const all = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', raw: false });
+    for (const sh of book) {
+      const all = sh.rows;
       for (let r = 0; r < Math.min(15, all.length); r++) {
         const mm = mapHeader(all[r]);
         if ((mm.barcode != null || mm.code != null || mm.name != null) && Object.keys(mm).length >= 2) { m = mm; rows = all.slice(r + 1); break; }
@@ -810,14 +913,16 @@ async function importFile(f) {
     const match = items.filter(i => have.has(keyOf(i))).length;
     pending = items; pendingHead = null;
     askImport(`${fmt(items.length)}개 행을 읽었어요. 지금 목록과 같은 품목 ${fmt(match)}개, 새 품목 ${fmt(items.length - match)}개입니다.` + (m.stock == null ? ' 수량 열이 없어 전체재고는 0으로 들어갑니다.' : ''));
-  } catch (x) { toast('파일을 읽지 못했어요'); }
+  } catch (x) { toast(x && x.message === 'big' ? '파일이 너무 커서 열 수 없어요' : '파일을 읽지 못했어요'); }
 }
 $('#impCancel').addEventListener('click', () => { pending = null; $('#imp').close(); });
-$('#impReplace').addEventListener('click', () => {
+$('#impReplace').addEventListener('click', async () => {
+  await snapshot('엑셀 전체 바꾸기 직전');
   S.items = pending.map(i => ({ ...i, cnt: i.cnt || 0 })); S.sample = false; S.head = pendingHead; $('#imp').close();
   save(`엑셀 전체 바꾸기 ${S.items.length}개 품목`); toast(`${fmt(S.items.length)}개 품목을 불러왔습니다`); pending = null;
 });
-$('#impMerge').addEventListener('click', () => {
+$('#impMerge').addEventListener('click', async () => {
+  await snapshot('전산 엑셀 적용 직전');
   const kf = pendingHead ? ccs : keyOf; if (pendingHead) S.head = pendingHead;
   const have = new Map(S.items.map(i => [kf(i), i])); let up = 0, add = 0;
   for (const n of pending) {
@@ -867,13 +972,15 @@ $('#dl').addEventListener('click', async () => {
   } catch (x) { toast('파일 저장이 안 되면 표 복사를 써 주세요'); }
 });
 $('#copy').addEventListener('click', async () => {
-  try { await navigator.clipboard.writeText(table().map(r => r.join('\t')).join('\n')); toast('복사했습니다. 엑셀에 붙여넣으세요'); } catch (e) { toast('복사가 막혀 있어요'); }
+  const safe = v => typeof v === 'string' ? (/^[=+\-@\t\r]/.test(v) ? "'" + v : v).replace(/[\t\r\n]/g, ' ') : v;
+  try { await navigator.clipboard.writeText(table().map(r => r.map(safe).join('\t')).join('\n')); toast('복사했습니다. 엑셀에 붙여넣으세요'); } catch (e) { toast('복사가 막혀 있어요'); }
 });
 let rsArm = false;
-$('#reset').addEventListener('click', () => {
+$('#reset').addEventListener('click', async () => {
   const b = $('#reset');
   if (!rsArm) { rsArm = true; b.lastChild.textContent = '한 번 더 누르면 0으로'; setTimeout(() => { rsArm = false; b.lastChild.textContent = '스캔수량 0으로'; }, 3000); return; }
   rsArm = false; b.lastChild.textContent = '스캔수량 0으로';
+  await snapshot('스캔수량 0으로 직전');
   S.items.forEach(i => i.cnt = 0); save('스캔수량 전체 0으로'); toast('스캔수량을 모두 0으로 했습니다');
 });
 
@@ -931,9 +1038,10 @@ $('#delYes').addEventListener('click', () => {
 function wipeState() { const ok = $('#wipeIn').value.trim() === '초기화'; $('#wipeBtn').setAttribute('aria-disabled', ok ? 'false' : 'true'); return ok; }
 function wipeMsg() { const n = S.items.length; $('#wipeMsg').textContent = n ? `품목 ${fmt(n)}개와 스캔, 판매, 기록이 모두 지워져요. 되돌릴 수 없으니 먼저 백업 저장을 해 두세요.` : '지금은 지울 품목이 없어요.'; }
 $('#wipeIn').addEventListener('input', wipeState);
-$('#wipeBtn').addEventListener('click', () => {
+$('#wipeBtn').addEventListener('click', async () => {
   if (!wipeState()) { toast('확인 칸에 초기화 라고 입력해 주세요'); $('#wipeIn').focus(); return; }
   const n = S.items.length;
+  await snapshot('DB 전체 초기화 직전');
   S.items = []; S.head = null; S.sample = false; S.log = [];
   $('#wipeIn').value = ''; wipeState(); $('#last').hidden = true; $('#q').value = '';
   save(`DB 전체 초기화 (품목 ${n}개 삭제)`); wipeMsg(); toast('DB를 모두 지웠어요. 새 엑셀을 불러오세요');
@@ -1071,19 +1179,47 @@ function doBackup() {
 }
 $('#bkSave').addEventListener('click', doBackup);
 let rsData = null;
+/* 백업 파일 검사: 모양이 맞는 값만 골라서 받아요 */
+function clean(d) {
+  if (!d || typeof d !== 'object' || !Array.isArray(d.items) || d.items.length > 50000) return null;
+  const str = v => (v == null ? '' : String(v)).slice(0, 200), num = v => { const n = Math.round(+v); return Number.isFinite(n) ? Math.max(-99999, Math.min(99999, n)) : 0; };
+  const items = d.items.filter(i => i && typeof i === 'object' && (i.code || i.name)).map((i, n) => ({
+    id: str(i.id) || 'r' + n, cat: str(i.cat), barcode: str(i.barcode), code: str(i.code), name: str(i.name), color: str(i.color), size: str(i.size),
+    slot: i.slot == null ? undefined : num(i.slot), lab: Array.isArray(i.lab) ? i.lab.slice(0, 10).map(str) : undefined, stock: num(i.stock), cnt: Math.max(0, num(i.cnt)), sold: Math.max(0, num(i.sold)) }));
+  const log = (Array.isArray(d.log) ? d.log : []).slice(0, 4000).filter(l => l && typeof l === 'object').map(l => ({
+    id: str(l.id), ts: num(l.ts) || +l.ts || 0, type: ['scan', 'sale', 'adj', 'etc'].includes(l.type) ? l.type : 'etc', m: str(l.m), d: l.d ? str(l.d) : undefined,
+    itemId: l.itemId ? str(l.itemId) : undefined, qty: num(l.qty), dc: l.dc ? num(l.dc) : undefined }));
+  const head = Array.isArray(d.head) ? d.head.slice(0, 12).map(r => Array.isArray(r) ? r.slice(0, 30).map(str) : []) : null;
+  return { sample: false, items, log, head, lastBackup: +d.lastBackup || 0, t: Date.now() };
+}
 $('#bkFile').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
-    const o = JSON.parse(await f.text()), d0 = o && o.data;
-    if (!d0 || !Array.isArray(d0.items)) throw 0;
+    if (f.size > 20 * 1024 * 1024) { toast('백업 파일이 너무 커서 열 수 없어요'); return; }
+    const o = JSON.parse(await f.text()), d0 = clean(o && o.data);
+    if (!d0 || o.app !== 'soup-stock') throw 0;
     rsData = d0;
     const sc = d0.items.reduce((a, i) => a + (+i.cnt || 0), 0);
     $('#rsMsg').textContent = `${o.savedAt ? new Date(o.savedAt).toLocaleString('ko-KR') : ''} 백업이에요. 품목 ${fmt(d0.items.length)}개, 스캔 ${fmt(sc)}개, 기록 ${fmt((d0.log || []).length)}건. 지금 휴대폰의 데이터는 이 백업으로 바뀌어요.`;
     $('#rsDlg').showModal();
   } catch (x) { toast('백업 파일을 읽지 못했어요'); }
 });
+$('#snapList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-k]'); if (!b) return; snapKey = b.dataset.k;
+  const L = await snapList(), x = L.find(v => v.key.url === snapKey); if (!x) return;
+  $('#snMsg').textContent = `${new Date(x.ts).toLocaleString('ko-KR')} '${x.why}' 상태예요. 품목 ${fmt(x.n)}개, 실사 ${fmt(x.sc)}개. 지금 상태도 되돌리기 목록에 보관해 둘게요.`;
+  $('#snDlg').showModal();
+});
+$('#snNo').addEventListener('click', () => $('#snDlg').close());
+$('#snYes').addEventListener('click', async () => {
+  try {
+    const c = await caches.open(SNAP), r = await c.match(snapKey); if (!r) throw 0;
+    const d = clean((await r.json()).data); if (!d) throw 0;
+    $('#snDlg').close(); await snapshot('되돌리기 직전'); S = d; save('직전 상태로 되돌리기'); bkInfo(); wipeMsg(); drawSnaps(); toast('되돌렸어요');
+  } catch (e) { $('#snDlg').close(); toast('되돌리지 못했어요'); }
+});
 $('#rsNo').addEventListener('click', () => { rsData = null; $('#rsDlg').close(); });
-$('#rsYes').addEventListener('click', () => { if (!rsData) return; S = rsData; rsData = null; $('#rsDlg').close(); save('백업 불러오기'); bkInfo(); wipeMsg(); toast('백업을 불러왔어요'); });
+$('#rsYes').addEventListener('click', async () => { if (!rsData) return; await snapshot('백업 불러오기 직전'); S = rsData; rsData = null; $('#rsDlg').close(); save('백업 불러오기'); bkInfo(); wipeMsg(); toast('백업을 불러왔어요'); });
 function askBackup() {
   const ub = unbacked(); if (!ub.length || !S.items.length) return;
   const old = ub.filter(l => dkey(l.ts) !== tk()); if (!old.length || S.askDay === tk()) return;
