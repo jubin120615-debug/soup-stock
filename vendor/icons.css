@@ -34,6 +34,8 @@
 .ph-bold.ph-plus:before{content:"\e3d4"}
 .ph.ph-receipt:before{content:"\e3ec"}
 .ph-bold.ph-receipt:before{content:"\e3ec"}
+.ph.ph-speaker-slash:before{content:"\e45a"}
+.ph-bold.ph-speaker-slash:before{content:"\e45a"}
 .ph.ph-swap:before{content:"\e83c"}
 .ph-bold.ph-swap:before{content:"\e83c"}
 .ph.ph-upload-simple:before{content:"\e4c0"}

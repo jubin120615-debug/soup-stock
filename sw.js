@@ -1,5 +1,5 @@
 // SOUP 재고 앱 오프라인 저장소. 앱을 고치면 VERSION 숫자를 올려 주세요.
-const VERSION = 'soup-stock-v9';
+const VERSION = 'soup-stock-v10';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './vendor/xlsx.full.min.js', './vendor/zxing.min.js', './vendor/fonts.css', './vendor/icons.css',
   './vendor/fonts/P-Regular.woff2', './vendor/fonts/P-Medium.woff2', './vendor/fonts/P-SemiBold.woff2', './vendor/fonts/P-Bold.woff2', './vendor/fonts/P-ExtraBold.woff2',
   './vendor/fonts/Phosphor.woff2', './vendor/fonts/Phosphor-Bold.woff2', './icons/icon-192.png', './icons/icon-512.png'];

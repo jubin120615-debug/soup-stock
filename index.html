@@ -46,6 +46,7 @@ h1{font-size:17px;line-height:1.2;margin:0;font-weight:800;letter-spacing:-.02em
 .sub{color:var(--mut);font-size:13px;margin-top:2px}
 body.scanbg{background:#f2f2f4}
 .alt{display:flex;justify-content:center;gap:4px}
+.shot{flex-direction:column}.shsub{font-size:13px;font-weight:500;opacity:.7}
 .alt .kb{cursor:pointer}
 .nodata{text-align:center;font-size:14px;color:var(--mut);background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:12px}
 .nodata[hidden]{display:none}
@@ -53,20 +54,25 @@ dialog.live{width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;margin:0
 dialog.live::backdrop{background:#111}
 .live video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .lframe{position:absolute;left:50%;top:42%;width:min(80vw,420px);height:150px;transform:translate(-50%,-50%);border:3px solid #fff;border-radius:16px;box-shadow:0 0 0 100vmax rgba(0,0,0,.35)}
-.lframe i{position:absolute;left:10px;right:10px;top:50%;height:2px;background:#e24b4a;animation:scanl 1.6s ease-in-out infinite alternate}
+.lframe i{display:none;position:absolute;left:10px;right:10px;top:50%;height:2px;background:#e24b4a;animation:scanl 1.6s ease-in-out infinite alternate}
 @keyframes scanl{from{transform:translateY(-55px)}to{transform:translateY(55px)}}
 .ltop{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;font-size:15px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .lx{width:48px;height:48px;border-radius:50%;border:0;background:rgba(0,0,0,.45);color:#fff;font-size:30px;line-height:1}
 .lx.lt{font-size:22px}.lx.lt.on{background:#fff;color:#111}
 #liveHint.warn{background:rgba(201,48,44,.9);border-radius:10px;padding:6px 10px;text-shadow:none}
-.zbar{position:absolute;left:0;right:0;bottom:calc(84px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px}
+.zbar{position:absolute;left:0;right:0;bottom:calc(124px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px}
 .zbar button{width:52px;height:52px;border-radius:50%;border:0;background:rgba(0,0,0,.5);color:#fff;font-size:15px;font-weight:700}
 .zbar button.on{background:#fff;color:#111}
 .fring{position:absolute;width:76px;height:76px;margin:-38px 0 0 -38px;border:2px solid #ffd54a;border-radius:12px;pointer-events:none;animation:fr .9s ease-out forwards}
 @keyframes fr{0%{transform:scale(1.4);opacity:1}70%{transform:scale(1);opacity:1}100%{opacity:0}}
 .live video{transform-origin:50% 42%;transition:transform .2s}
+.shut{position:absolute;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);width:80px;height:80px;border-radius:50%;border:5px solid #fff;background:transparent;display:grid;place-items:center;padding:0}
+.shut i{width:62px;height:62px;border-radius:50%;background:#fff;transition:transform .1s}
+.shut:active i{transform:scale(.88)}.shut.busy i{background:#9a9a9a}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.flash.on{animation:fl2 .25s ease-out}@keyframes fl2{0%{opacity:.7}100%{opacity:0}}
 .ver{text-align:center;font-size:12px;color:var(--mut);margin-top:14px}
-.lbot{position:absolute;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));text-align:center;font-size:14px;font-weight:700}
+.lbot{position:absolute;left:16px;bottom:calc(48px + env(safe-area-inset-bottom));text-align:left;font-size:14px;font-weight:700}
 .lbot span{background:rgba(0,0,0,.5);border-radius:999px;padding:8px 16px}
 .lbot span.sale{background:var(--red)}
 .bk{border:1px solid #c9d6f6;background:var(--accs);border-radius:12px;padding:14px;display:grid;gap:10px;margin:6px 0}
@@ -186,10 +192,10 @@ header.cap{margin:12px 0 0;padding:6px 6px 6px 8px;background:var(--card);border
   <header class="cap"><div class="capl"><span class="capi">S</span><span class="capn">SOUP 속초점</span></div><span id="sync" class="pill">저장됨</span></header>
   <div class="mode" id="mode" role="tablist" aria-label="작업 모드"><button type="button" data-m="count" class="on">실사</button><button type="button" data-m="sale">판매</button></div>
   <div class="stage">
-    <label class="btn shot" id="shotBtn"><i class="ph-bold ph-camera" id="shotIco"></i><span id="shotTxt">바코드 촬영</span><input type="file" id="cam" accept="image/*" capture="environment" hidden></label>
+    <button type="button" class="btn shot" id="shotBtn"><i class="ph-bold ph-speaker-slash" id="shotIco"></i><span id="shotTxt">무음 촬영</span><small class="shsub">소리 없이 앱 안에서 찍어요</small></button>
     <div class="nodata" id="noData" hidden>데이터 탭에서 전산 엑셀을 먼저 불러오세요</div>
     <div class="last" id="last" hidden></div>
-    <div class="alt"><button class="kb" id="kbBtn" type="button"><i class="ph ph-keyboard"></i>번호로 입력</button></div>
+    <div class="alt"><label class="kb"><i class="ph ph-camera"></i>기본 카메라<input type="file" id="cam" accept="image/*" capture="environment" hidden></label><button class="kb" id="kbBtn" type="button"><i class="ph ph-keyboard"></i>번호로 입력</button></div>
     <form class="manual" id="mForm"><input id="mCode" type="text" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="품번 몇 글자 또는 바코드 번호" autocomplete="off" aria-label="품번 또는 바코드 번호"><button class="btn" style="height:52px">확인</button></form>
     <ul class="sug" id="sug" hidden></ul>
   </div>
@@ -390,10 +396,12 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 <dialog id="live" class="live" aria-label="바코드 실시간 스캔">
   <video id="vid" playsinline muted></video>
   <div class="lframe" aria-hidden="true"><i></i></div>
-  <div class="ltop"><span id="liveHint">택 바코드를 네모 안에 맞춰 주세요</span><span style="display:flex;gap:8px"><button type="button" id="torchBtn" class="lx lt" aria-label="손전등" hidden>&#9728;</button><button type="button" id="liveClose" class="lx" aria-label="닫기">&times;</button></span></div>
+  <div class="ltop"><span id="liveHint">택 바코드를 네모 안에 맞추고 버튼을 누르세요</span><span style="display:flex;gap:8px"><button type="button" id="torchBtn" class="lx lt" aria-label="손전등" hidden>&#9728;</button><button type="button" id="liveClose" class="lx" aria-label="닫기">&times;</button></span></div>
   <div class="fring" id="fring" hidden></div>
   <div class="zbar" id="zbar"></div>
   <div class="lbot" id="liveMode"></div>
+  <button type="button" class="shut" id="shutBtn" aria-label="무음으로 찍기"><i></i></button>
+  <div class="flash" id="flash"></div>
 </dialog>
 <dialog id="bkDlg" class="sheet"><div class="f"><h3 id="bkT">어제 작업을 백업할까요?</h3><p id="bkMsg"></p>
   <div class="acts"><button type="button" class="btn ghost" id="bkLater" style="flex:1">나중에</button><button type="button" class="btn" id="bkNow" style="flex:2">지금 백업</button></div>
@@ -411,7 +419,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY = 'soup-stock-pwa-v1';
-const APP_VER = 'v9';
+const APP_VER = 'v10';
 let S = JSON.parse($('#data').textContent);
 try { const L = JSON.parse(localStorage.getItem(KEY) || 'null'); if (L && Array.isArray(L.items)) S = L; } catch (e) {}
 let editId = null, art = null, timer = null, pending = null, pendingHead = null, filter = 'all', limit = 60;
@@ -524,7 +532,7 @@ function guess(c) {
 /* 확인 카드: 찍은 뒤 바로 입력하지 않고 한 번 확인 */
 const cf = $('#cf'), cq = []; let C = null, mode = 'count';
 function setMode(m) { mode = m; document.body.classList.toggle('sale', m === 'sale'); document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
-  $('#shotTxt').textContent = m === 'sale' ? '판매 바코드 촬영' : '바코드 촬영'; $('#shotIco').className = m === 'sale' ? 'ph-bold ph-receipt' : 'ph-bold ph-camera'; }
+  $('#shotTxt').textContent = m === 'sale' ? '판매 무음 촬영' : '무음 촬영'; $('#shotIco').className = m === 'sale' ? 'ph-bold ph-receipt' : 'ph-bold ph-speaker-slash'; }
 $('#mode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
 function resolve(raw) {
   const c = norm(raw); if (!c) return null;
@@ -616,8 +624,9 @@ cf.addEventListener('click', e => {
 cf.addEventListener('close', () => { if (C && C.thumb) try { URL.revokeObjectURL(C.thumb); } catch (x) {} C = null; setTimeout(nextConfirm, 50); });
 const needZ = async () => { if (!window.ZXing) await loadScript('./vendor/zxing.min.js'); };
 const loadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
-async function decode(file) {
-  const bmp = await createImageBitmap(file), found = [];
+async function decode(file) { return decodeImg(await createImageBitmap(file)); }
+async function decodeImg(bmp) {
+  const found = [];
   const add = t => { if (t && !found.includes(t)) found.push(t); };
   if ('BarcodeDetector' in window) {
     try { const r = await new BarcodeDetector().detect(bmp); r.forEach(x => add(x.rawValue)); } catch (e) {}
@@ -644,6 +653,11 @@ async function decode(file) {
   }
   return found;
 }
+function useCodes(codes, thumb) {
+  const known = codes.filter(isKnown), use = known.length ? known : codes.slice(0, 1);
+  use.forEach(c => queueCode(c, thumb));
+  if (use.length > 1) toast(`바코드 ${use.length}개를 읽었어요. 하나씩 확인해 주세요`);
+}
 $('#cam').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   showLast(null, '바코드를 읽는 중입니다', 'busy');
@@ -651,9 +665,7 @@ $('#cam').addEventListener('change', async e => {
     const codes = await decode(f);
     if (!codes.length) return showLast(null, '바코드를 못 읽었어요. 가까이서 밝게 다시 찍어 주세요');
     $('#last').hidden = true;
-    const known = codes.filter(isKnown), use = known.length ? known : codes.slice(0, 1);
-    use.forEach(c => queueCode(c, URL.createObjectURL(f)));
-    if (use.length > 1) toast(`바코드 ${use.length}개를 읽었어요. 하나씩 확인해 주세요`);
+    useCodes(codes, URL.createObjectURL(f));
   } catch (x) { showLast(null, '사진을 읽을 수 없어요. 키보드 버튼으로 번호를 입력해 주세요'); }
 });
 $('#kbBtn').addEventListener('click', () => { $('#mForm').classList.toggle('on'); if ($('#mForm').classList.contains('on')) $('#mCode').focus(); });
@@ -1114,7 +1126,7 @@ async function openLive() {
   det = null;
   if ('BarcodeDetector' in window) { try { det = new BarcodeDetector(); } catch (e) { det = null; } }
   if (!det) { try { await needZ(); const h = new Map(); h.set(ZXing.DecodeHintType.TRY_HARDER, true); zr = new ZXing.MultiFormatReader(); zr.setHints(h); } catch (e) { zr = null; } }
-  tick();
+  setHint();
 }
 async function tick() {
   if (!live.open) return;
@@ -1171,7 +1183,7 @@ async function tapFocus(ev) {
 }
 live.addEventListener('click', tapFocus);
 const isKnown = c => { const r = resolve(c); return !!(r && r.group.length); };
-function setHint(t) { const h = $('#liveHint'); h.textContent = t || '택 바코드를 네모 안에 맞춰 주세요'; h.classList.toggle('warn', !!t); }
+function setHint(t) { const h = $('#liveHint'); h.textContent = t || '택 바코드를 네모 안에 맞추고 버튼을 누르세요'; h.classList.toggle('warn', !!t && t !== '읽는 중이에요'); }
 function pick(codes) {
   const k = codes.find(isKnown);
   if (k) { unk = null; setHint(); onLive(k); return; }
@@ -1193,6 +1205,21 @@ function onLive(code) {
 function resumeLive() { if (live.open && !cq.length && !cf.open && !dlg.open) setTimeout(() => { livePaused = false; lastAt = Date.now(); }, 500); }
 function closeLive() { clearTimeout(liveT); camTrack = null; vid.style.transform = ''; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; vid.srcObject = null; if (live.open) live.close(); }
 $('#liveClose').addEventListener('click', closeLive);
+$('#shotBtn').addEventListener('click', openLive);
+/* 무음 촬영: 카메라 화면을 그 순간 한 장 잡아서 읽어요 (셔터 소리 없음) */
+let shooting = false;
+$('#shutBtn').addEventListener('click', async e => {
+  e.stopPropagation(); if (shooting || !vid.videoWidth) return; shooting = true; $('#shutBtn').classList.add('busy');
+  const fl = $('#flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
+  try {
+    const c = document.createElement('canvas'); c.width = vid.videoWidth; c.height = vid.videoHeight; c.getContext('2d').drawImage(vid, 0, 0);
+    setHint('읽는 중이에요');
+    const codes = await decodeImg(c);
+    if (!codes.length) { setHint('바코드를 못 읽었어요. 한 뼘 떨어져서 다시 눌러 주세요'); setTimeout(() => setHint(), 2500); }
+    else { setHint(); const th = await new Promise(r => c.toBlob(b => r(b ? URL.createObjectURL(b) : null), 'image/jpeg', .7)); useCodes(codes, th); }
+  } catch (x) { setHint('다시 눌러 주세요'); setTimeout(() => setHint(), 2000); }
+  shooting = false; $('#shutBtn').classList.remove('busy');
+});
 live.addEventListener('cancel', e => { e.preventDefault(); closeLive(); });
 cf.addEventListener('close', resumeLive);
 dlg.addEventListener('close', resumeLive);
