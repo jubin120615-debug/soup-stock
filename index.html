@@ -66,6 +66,7 @@ dialog.live::backdrop{background:#111}
 .fring{position:absolute;width:76px;height:76px;margin:-38px 0 0 -38px;border:2px solid #ffd54a;border-radius:12px;pointer-events:none;animation:fr .9s ease-out forwards}
 @keyframes fr{0%{transform:scale(1.4);opacity:1}70%{transform:scale(1);opacity:1}100%{opacity:0}}
 .live video{transform-origin:50% 42%;transition:transform .2s}
+.cinfo{position:absolute;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));font-size:11px;color:#fff;opacity:.75;text-shadow:0 1px 2px rgba(0,0,0,.7);z-index:1;max-width:46vw;text-align:right}
 .shut{position:absolute;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);width:80px;height:80px;border-radius:50%;border:5px solid #fff;background:transparent;display:grid;place-items:center;padding:0}
 .shut i{width:62px;height:62px;border-radius:50%;background:#fff;transition:transform .1s}
 .shut:active i{transform:scale(.88)}.shut.busy i{background:#9a9a9a}
@@ -396,7 +397,8 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 <dialog id="live" class="live" aria-label="바코드 실시간 스캔">
   <video id="vid" playsinline muted></video>
   <div class="lframe" aria-hidden="true"><i></i></div>
-  <div class="ltop"><span id="liveHint">택 바코드를 네모 안에 맞추고 버튼을 누르세요</span><span style="display:flex;gap:8px"><button type="button" id="torchBtn" class="lx lt" aria-label="손전등" hidden>&#9728;</button><button type="button" id="liveClose" class="lx" aria-label="닫기">&times;</button></span></div>
+  <div class="cinfo" id="camInfo"></div>
+  <div class="ltop"><span id="liveHint">택에서 한 뼘(15cm) 떨어져 맞추고 버튼을 누르세요</span><span style="display:flex;gap:8px"><button type="button" id="torchBtn" class="lx lt" aria-label="손전등" hidden>&#9728;</button><button type="button" id="liveClose" class="lx" aria-label="닫기">&times;</button></span></div>
   <div class="fring" id="fring" hidden></div>
   <div class="zbar" id="zbar"></div>
   <div class="lbot" id="liveMode"></div>
@@ -419,7 +421,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY = 'soup-stock-pwa-v1';
-const APP_VER = 'v10';
+const APP_VER = 'v11';
 let S = JSON.parse($('#data').textContent);
 try { const L = JSON.parse(localStorage.getItem(KEY) || 'null'); if (L && Array.isArray(L.items)) S = L; } catch (e) {}
 let editId = null, art = null, timer = null, pending = null, pendingHead = null, filter = 'all', limit = 60;
@@ -1109,9 +1111,25 @@ function centerCrop() {
   return ccv;
 }
 function liveModeTxt() { $('#liveMode').innerHTML = mode === 'sale' ? '<span class="sale">판매 모드</span>' : '<span>실사 모드</span>'; }
+/* 기본(메인) 후면 렌즈를 골라서 가장 높은 화질로 열기 */
+async function openBestCamera() {
+  const hi = { width: { ideal: 3840 }, height: { ideal: 2160 } };
+  let s0 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, ...hi }, audio: false });
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const back = devs.filter(d => /back|rear|environment|후면/i.test(d.label));
+    const main = back.find(d => /camera2 0|camera 0\b|, 0,/i.test(d.label)) || back[0];
+    const cur = s0.getVideoTracks()[0].getSettings().deviceId;
+    if (main && main.deviceId && main.deviceId !== cur) {
+      s0.getTracks().forEach(t => t.stop());
+      s0 = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: main.deviceId }, ...hi }, audio: false });
+    }
+  } catch (e) {}
+  return s0;
+}
 async function openLive() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('이 브라우저는 카메라를 바로 쓸 수 없어요. 사진 찍기를 써 주세요'); return; }
-  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }); }
+  try { stream = await openBestCamera(); }
   catch (e) { toast('카메라를 열 수 없어요. 카메라 권한을 허용하거나 사진 찍기를 써 주세요'); return; }
   vid.srcObject = stream; liveModeTxt(); live.showModal(); livePaused = false; lastCode = ''; unk = null; setHint();
   torchOn = false; $('#torchBtn').classList.remove('on'); $('#torchBtn').hidden = true;
@@ -1155,11 +1173,14 @@ async function tick() {
 /* 바코드가 여러 개 보이면 목록에 있는 품번 바코드를 고르고, 모르는 바코드만 보이면 잠깐 더 찾아요 */
 let unk = null, torchOn = false, camCap = {}, camTrack = null, zoom = 1, hwZoom = false;
 /* 확대: 카메라가 지원하면 진짜 확대, 아니면 화면 확대 + 가운데만 잘라서 읽기 */
+function camInfo() {
+  try { const st = camTrack.getSettings(); $('#camInfo').textContent = `${st.width}×${st.height} · 렌즈 확대 ${hwZoom ? '지원' : '미지원'} · 초점 ${(camCap.focusMode || []).join('/') || '자동'}`; } catch (e) {}
+}
 function setupZoom() {
   const z = camCap && camCap.zoom; hwZoom = !!(z && z.max >= 2);
   const levels = hwZoom ? [1, 2, 3].filter(v => v <= z.max) : [1, 2, 3];
   $('#zbar').innerHTML = levels.map(v => `<button type="button" data-z="${v}">${v}x</button>`).join('');
-  setZoom(2);
+  setZoom(hwZoom ? 2 : 1); camInfo();
 }
 async function setZoom(v) {
   zoom = v; document.querySelectorAll('#zbar button').forEach(b => b.classList.toggle('on', +b.dataset.z === v));
@@ -1183,7 +1204,7 @@ async function tapFocus(ev) {
 }
 live.addEventListener('click', tapFocus);
 const isKnown = c => { const r = resolve(c); return !!(r && r.group.length); };
-function setHint(t) { const h = $('#liveHint'); h.textContent = t || '택 바코드를 네모 안에 맞추고 버튼을 누르세요'; h.classList.toggle('warn', !!t && t !== '읽는 중이에요'); }
+function setHint(t) { const h = $('#liveHint'); h.textContent = t || '택에서 한 뼘(15cm) 떨어져 맞추고 버튼을 누르세요'; h.classList.toggle('warn', !!t && !/중이에요$/.test(t)); }
 function pick(codes) {
   const k = codes.find(isKnown);
   if (k) { unk = null; setHint(); onLive(k); return; }
@@ -1206,17 +1227,37 @@ function resumeLive() { if (live.open && !cq.length && !cf.open && !dlg.open) se
 function closeLive() { clearTimeout(liveT); camTrack = null; vid.style.transform = ''; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; vid.srcObject = null; if (live.open) live.close(); }
 $('#liveClose').addEventListener('click', closeLive);
 $('#shotBtn').addEventListener('click', openLive);
-/* 무음 촬영: 카메라 화면을 그 순간 한 장 잡아서 읽어요 (셔터 소리 없음) */
+/* 무음 촬영: 카메라 화면을 잡아서 읽어요 (셔터 소리 없음) */
+/* 선명도: 가운데 부분 밝기 변화량 (클수록 초점이 맞음) */
+function sharp(c) {
+  const w = 320, h = 160, t = document.createElement('canvas'); t.width = w; t.height = h;
+  const vw = c.width, vh = c.height, sw = vw * 0.6, sh = sw / 2;
+  t.getContext('2d').drawImage(c, (vw - sw) / 2, Math.max(0, vh * 0.42 - sh / 2), sw, sh, 0, 0, w, h);
+  const d = t.getContext('2d').getImageData(0, 0, w, h).data; let sum = 0, sq = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const g = i => d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11, o = (y * w + x) * 4;
+    const l = 4 * g(o) - g(o - 4) - g(o + 4) - g(o - w * 4) - g(o + w * 4); sum += l; sq += l * l; n++;
+  }
+  return sq / n - (sum / n) ** 2;
+}
+const grab = () => { const c = document.createElement('canvas'); c.width = vid.videoWidth; c.height = vid.videoHeight; c.getContext('2d').drawImage(vid, 0, 0); return c; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
 let shooting = false;
 $('#shutBtn').addEventListener('click', async e => {
   e.stopPropagation(); if (shooting || !vid.videoWidth) return; shooting = true; $('#shutBtn').classList.add('busy');
-  const fl = $('#flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
   try {
-    const c = document.createElement('canvas'); c.width = vid.videoWidth; c.height = vid.videoHeight; c.getContext('2d').drawImage(vid, 0, 0);
+    setHint('초점 맞추는 중이에요');
+    try { const fm = camCap.focusMode || []; if (camTrack && fm.includes('single-shot')) { await camTrack.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] }); await wait(450); } } catch (x) {}
+    const shots = [];
+    for (let n = 0; n < 6; n++) { const c = grab(); shots.push({ c, s: sharp(c) }); await wait(140); }
+    try { const fm = camCap.focusMode || []; if (camTrack && fm.includes('continuous')) camTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}); } catch (x) {}
+    const fl = $('#flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
+    shots.sort((a, b) => b.s - a.s);
     setHint('읽는 중이에요');
-    const codes = await decodeImg(c);
-    if (!codes.length) { setHint('바코드를 못 읽었어요. 한 뼘 떨어져서 다시 눌러 주세요'); setTimeout(() => setHint(), 2500); }
-    else { setHint(); const th = await new Promise(r => c.toBlob(b => r(b ? URL.createObjectURL(b) : null), 'image/jpeg', .7)); useCodes(codes, th); }
+    let codes = [], best = shots[0].c;
+    for (const x of shots.slice(0, 3)) { codes = await decodeImg(x.c); if (codes.some(isKnown)) { best = x.c; break; } }
+    if (!codes.length) { setHint('흐릿해서 못 읽었어요. 한 뼘 떨어져서 화면을 눌러 초점을 맞춘 뒤 다시 눌러 주세요'); setTimeout(() => setHint(), 3500); }
+    else { setHint(); const th = await new Promise(r => best.toBlob(b => r(b ? URL.createObjectURL(b) : null), 'image/jpeg', .7)); useCodes(codes, th); }
   } catch (x) { setHint('다시 눌러 주세요'); setTimeout(() => setHint(), 2000); }
   shooting = false; $('#shutBtn').classList.remove('busy');
 });
