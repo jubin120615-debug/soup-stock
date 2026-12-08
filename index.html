@@ -150,6 +150,13 @@ header.cap{margin:12px 0 0;padding:6px 6px 6px 8px;background:var(--card);border
 .kb{background:none;border:0;color:var(--mut);font-size:15px;padding:10px;align-self:center;display:inline-flex;gap:6px;align-items:center}
 .manual{display:none;gap:8px}
 .manual.on{display:flex}
+.manual input{text-transform:uppercase}.manual input::placeholder{text-transform:none}
+.sug{list-style:none;margin:-4px 0 0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:46dvh;overflow-y:auto}
+.sug[hidden]{display:none}
+.sug li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 14px;min-height:48px;border-top:1px solid var(--soft);cursor:pointer;font-size:15px}
+.sug li:first-child{border-top:0}.sug li:active{background:var(--soft)}
+.sug b{font-weight:800}.sug small{color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sug .none{color:var(--mut);cursor:default;justify-content:center}
 .manual input{flex:1;height:52px;border:1px solid var(--line);border-radius:12px;padding:0 14px;font-size:17px;background:var(--card)}
 .last{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px;border-radius:14px;background:var(--accs)}
 .last[hidden]{display:none}
@@ -183,7 +190,8 @@ header.cap{margin:12px 0 0;padding:6px 6px 6px 8px;background:var(--card);border
     <div class="nodata" id="noData" hidden>데이터 탭에서 전산 엑셀을 먼저 불러오세요</div>
     <div class="last" id="last" hidden></div>
     <div class="alt"><button class="kb" id="kbBtn" type="button"><i class="ph ph-keyboard"></i>번호로 입력</button></div>
-    <form class="manual" id="mForm"><input id="mCode" inputmode="numeric" placeholder="바코드 번호 또는 스캐너" autocomplete="off" aria-label="바코드 번호"><button class="btn" style="height:52px">확인</button></form>
+    <form class="manual" id="mForm"><input id="mCode" type="text" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="품번 몇 글자 또는 바코드 번호" autocomplete="off" aria-label="품번 또는 바코드 번호"><button class="btn" style="height:52px">확인</button></form>
+    <ul class="sug" id="sug" hidden></ul>
   </div>
   <div style="padding-bottom:8px"><div class="mini"><span>스캔 <b id="mCnt">0</b> / <span id="mStock">0</span><small id="negNote" class="neg"></small></span><span id="mPct"></span></div><div class="prog"><i id="mBar"></i></div></div>
 </main>
@@ -403,7 +411,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY = 'soup-stock-pwa-v1';
-const APP_VER = 'v8';
+const APP_VER = 'v9';
 let S = JSON.parse($('#data').textContent);
 try { const L = JSON.parse(localStorage.getItem(KEY) || 'null'); if (L && Array.isArray(L.items)) S = L; } catch (e) {}
 let editId = null, art = null, timer = null, pending = null, pendingHead = null, filter = 'all', limit = 60;
@@ -584,7 +592,7 @@ cf.addEventListener('click', e => {
     const i = C.sel, q = C.qty;
     const c0 = +i.cnt || 0, dc = Math.min(c0, q);
     i.stock = (+i.stock || 0) - q; i.sold = (+i.sold || 0) + q; i.cnt = c0 - dc;
-    if (!i.barcode && !S.items.some(x => norm(x.barcode) === norm(C.raw))) i.barcode = C.raw;
+    if (!C.typed && !i.barcode && !S.items.some(x => norm(x.barcode) === norm(C.raw))) i.barcode = C.raw;
     save(`판매 ${label(i)} ${q}개`, { type: 'sale', itemId: i.id, qty: q, dc, d: `전산 ${i.stock + q} → ${i.stock}` + (dc ? ` · 실사 ${c0} → ${i.cnt}` : '') });
     showLast(i, null, 'sold');
     try { navigator.vibrate && navigator.vibrate([40, 40, 40]); } catch (x) {}
@@ -597,7 +605,7 @@ cf.addEventListener('click', e => {
   else if (a === 'ok') {
     if (!C.sel) { toast('사이즈를 먼저 골라 주세요'); return; }
     const i = C.sel; i.cnt = (+i.cnt || 0) + C.qty;
-    if (!i.barcode && !S.items.some(x => norm(x.barcode) === norm(C.raw))) i.barcode = C.raw;
+    if (!C.typed && !i.barcode && !S.items.some(x => norm(x.barcode) === norm(C.raw))) i.barcode = C.raw;
     save(`스캔 ${label(i)} +${C.qty}`, { type: 'scan', itemId: i.id, qty: C.qty, d: `${i.cnt - C.qty} → ${i.cnt}` });
     showLast(i);
     try { navigator.vibrate && navigator.vibrate(60); } catch (x) {}
@@ -649,7 +657,34 @@ $('#cam').addEventListener('change', async e => {
   } catch (x) { showLast(null, '사진을 읽을 수 없어요. 키보드 버튼으로 번호를 입력해 주세요'); }
 });
 $('#kbBtn').addEventListener('click', () => { $('#mForm').classList.toggle('on'); if ($('#mForm').classList.contains('on')) $('#mCode').focus(); });
-$('#mForm').addEventListener('submit', e => { e.preventDefault(); const v = $('#mCode').value; $('#mCode').value = ''; queueCode(v); });
+/* 품번 자동완성: 몇 글자만 쳐도 맞는 품목을 보여주고, 누르면 확인 카드로 */
+let sugList = [];
+function sugFind(v) {
+  const q = norm(v); if (q.length < 2) return [];
+  const hit = S.items.filter(i => norm(i.code + i.color + i.size).includes(q) || norm(i.code + ' ' + i.color).includes(q) || (i.barcode && norm(i.barcode).includes(q)));
+  return hit.sort((a, b) => { const as = norm(a.code).startsWith(q) ? 0 : 1, bs = norm(b.code).startsWith(q) ? 0 : 1; return as - bs || (a.code + a.color).localeCompare(b.code + b.color) || (a.slot ?? 99) - (b.slot ?? 99); }).slice(0, 12);
+}
+function drawSug() {
+  const v = $('#mCode').value, el = $('#sug'); sugList = sugFind(v);
+  if (norm(v).length < 2) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = sugList.length ? sugList.map((i, n) => `<li data-n="${n}"><span><b>${esc(i.code)}</b> ${esc(i.color)} · ${esc(i.size || '-')}</span><small>${esc(+i.cnt || 0)} / ${esc(Math.max(0, +i.stock || 0))}</small></li>`).join('')
+    : '<li class="none">맞는 품목이 없어요. 확인을 누르면 바코드로 찾아요</li>';
+}
+function pickSug(i) {
+  const grp = S.items.filter(x => x.code === i.code && x.color === i.color && (x.name || '') === (i.name || ''));
+  cq.push({ raw: `${i.code} ${i.color} ${i.size}`, group: grp, sel: i, qty: 1, mode, counted: null, typed: true });
+  $('#mCode').value = ''; $('#sug').hidden = true; nextConfirm();
+}
+$('#mCode').addEventListener('input', drawSug);
+$('#mCode').addEventListener('focus', () => setTimeout(() => { try { $('#mForm').scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {} }, 300));
+$('#sug').addEventListener('click', e => { const li = e.target.closest('li[data-n]'); if (li) pickSug(sugList[+li.dataset.n]); });
+$('#mForm').addEventListener('submit', e => {
+  e.preventDefault(); const v = $('#mCode').value; if (!norm(v)) return;
+  const exact = resolve(v);
+  if (!(exact && exact.sel) && sugList.length === 1) return pickSug(sugList[0]);
+  $('#mCode').value = ''; $('#sug').hidden = true; queueCode(v);
+});
 
 /* 목록 */
 const item = id => S.items.find(i => i.id === id);
