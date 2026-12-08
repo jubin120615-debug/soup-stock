@@ -421,7 +421,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY = 'soup-stock-pwa-v1';
-const APP_VER = 'v11';
+const APP_VER = 'v12';
 let S = JSON.parse($('#data').textContent);
 try { const L = JSON.parse(localStorage.getItem(KEY) || 'null'); if (L && Array.isArray(L.items)) S = L; } catch (e) {}
 let editId = null, art = null, timer = null, pending = null, pendingHead = null, filter = 'all', limit = 60;
@@ -1245,21 +1245,24 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 let shooting = false;
 $('#shutBtn').addEventListener('click', async e => {
   e.stopPropagation(); if (shooting || !vid.videoWidth) return; shooting = true; $('#shutBtn').classList.add('busy');
+  const fl = $('#flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
+  const done = async (codes, c) => { setHint(); const th = await new Promise(r => c.toBlob(b => r(b ? URL.createObjectURL(b) : null), 'image/jpeg', .7)); useCodes(codes, th); };
   try {
-    setHint('초점 맞추는 중이에요');
-    try { const fm = camCap.focusMode || []; if (camTrack && fm.includes('single-shot')) { await camTrack.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] }); await wait(450); } } catch (x) {}
-    const shots = [];
-    for (let n = 0; n < 6; n++) { const c = grab(); shots.push({ c, s: sharp(c) }); await wait(140); }
+    /* 1단계: 누른 순간 한 장을 바로 읽기 (대부분 여기서 끝) */
+    let c = grab(), codes = await decodeImg(c);
+    if (codes.some(isKnown)) return await done(codes, c);
+    /* 2단계: 못 읽었으면 초점을 다시 맞추고 5장 중 가장 선명한 장부터 */
+    setHint('초점 맞춰서 다시 읽는 중이에요');
+    try { const fm = camCap.focusMode || []; if (camTrack && fm.includes('single-shot')) { await camTrack.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] }); await wait(350); } } catch (x) {}
+    const shots = []; for (let n = 0; n < 5; n++) { const g = grab(); shots.push({ c: g, s: sharp(g) }); if (n < 4) await wait(110); }
     try { const fm = camCap.focusMode || []; if (camTrack && fm.includes('continuous')) camTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}); } catch (x) {}
-    const fl = $('#flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
     shots.sort((a, b) => b.s - a.s);
-    setHint('읽는 중이에요');
-    let codes = [], best = shots[0].c;
-    for (const x of shots.slice(0, 3)) { codes = await decodeImg(x.c); if (codes.some(isKnown)) { best = x.c; break; } }
-    if (!codes.length) { setHint('흐릿해서 못 읽었어요. 한 뼘 떨어져서 화면을 눌러 초점을 맞춘 뒤 다시 눌러 주세요'); setTimeout(() => setHint(), 3500); }
-    else { setHint(); const th = await new Promise(r => best.toBlob(b => r(b ? URL.createObjectURL(b) : null), 'image/jpeg', .7)); useCodes(codes, th); }
+    let first = codes.length ? { codes, c } : null;
+    for (const x of shots) { const r = await decodeImg(x.c); if (r.some(isKnown)) return await done(r, x.c); if (r.length && !first) first = { codes: r, c: x.c }; }
+    if (first) return await done(first.codes, first.c);
+    setHint('흐릿해서 못 읽었어요. 한 뼘 떨어져서 화면을 눌러 초점을 맞춘 뒤 다시 눌러 주세요'); setTimeout(() => setHint(), 3500);
   } catch (x) { setHint('다시 눌러 주세요'); setTimeout(() => setHint(), 2000); }
-  shooting = false; $('#shutBtn').classList.remove('busy');
+  finally { shooting = false; $('#shutBtn').classList.remove('busy'); }
 });
 live.addEventListener('cancel', e => { e.preventDefault(); closeLive(); });
 cf.addEventListener('close', resumeLive);
